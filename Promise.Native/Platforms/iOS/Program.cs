@@ -3,7 +3,7 @@ using UIKit;
 
 namespace Promise.Native;
 
-public class Program
+internal static class Program
 {
 	// This is the main entry point of the application.
 	static void Main(string[] args)

@@ -2,12 +2,12 @@
 
     <PropertyGroup>
 		<TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net10.0-windows10.0.19041.0</TargetFrameworks>
-		<TargetFrameworks>net10.0-android</TargetFrameworks>
+		<!--<TargetFrameworks>net10.0-android</TargetFrameworks>
 		<RuntimeIdentifiers>
 			android-arm64;android-x64
-		</RuntimeIdentifiers>
+		</RuntimeIdentifiers>-->
 
-		<!--<TargetFrameworks>net10.0-android;net10.0-ios;</TargetFrameworks>-->
+		<TargetFrameworks>net10.0-ios;</TargetFrameworks>
 
 		<!--<TargetFrameworks>net10.0-android;net10.0-ios;net10.0-maccatalyst</TargetFrameworks> -->
         <!-- Note for MacCatalyst:
@@ -49,6 +49,12 @@
 		<PropertyGroup Condition="'$(Configuration)' == 'Debug'">
 			<DebugSymbols>true</DebugSymbols>
 			<AndroidIncludeDebugSymbols>true</AndroidIncludeDebugSymbols>
+		</PropertyGroup>
+
+		<PropertyGroup Condition="'$(TargetFramework)'=='net10.0-ios'">
+		  <CodesignKey>Apple Development: Created via API (596P8M6QQK)</CodesignKey>
+		  <CodesignProvision>VS: app.youcent Development</CodesignProvision>
+		  <ProvisioningType>manual</ProvisioningType>
 		</PropertyGroup>
 
 

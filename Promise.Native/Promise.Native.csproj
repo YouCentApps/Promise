@@ -52,8 +52,8 @@
 		</PropertyGroup>
 
 		<PropertyGroup Condition="'$(TargetFramework)'=='net10.0-ios'">
-		  <CodesignKey>Apple Development: Created via API (596P8M6QQK)</CodesignKey>
-		  <CodesignProvision>VS: app.youcent Development</CodesignProvision>
+		  <CodesignKey>Apple Distribution: Arkady Fenev (24XJ9Q4RR8)</CodesignKey>
+		  <CodesignProvision>Promise</CodesignProvision>
 		  <ProvisioningType>manual</ProvisioningType>
 		</PropertyGroup>
 

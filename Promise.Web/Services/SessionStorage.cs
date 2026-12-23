@@ -3,6 +3,7 @@
 namespace Promise.Web.Services;
 
 [SuppressMessage("Performance", "CA1812:Avoid uninstantiated internal classes", Justification = "Instantiated by dependency injection")]
+[SuppressMessage("Usage", "BL0016", Justification = "Storage interop failures must propagate to callers.")]
 internal sealed class SessionStorage(IJSRuntime jsRuntime) : ISessionStorage
 {
     private readonly IJSRuntime _jsRuntime = jsRuntime;

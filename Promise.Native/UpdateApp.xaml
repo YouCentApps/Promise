@@ -10,7 +10,7 @@
             VerticalOptions="Center"
             HorizontalOptions="Center"
             FontAttributes="Bold"
-            FontSize="Large"/>
+            FontSize="22"/>
 
         <Button
             Text="Update for Android"
@@ -63,7 +63,7 @@
             Text="If you have any questions, please visit our website and contact us."
             VerticalOptions="Center"
             HorizontalOptions="Center"
-            FontSize="Medium"/>
+            FontSize="16"/>
 
         <Button
             Text="Visit Website"

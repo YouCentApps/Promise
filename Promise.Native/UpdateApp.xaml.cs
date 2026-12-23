@@ -29,7 +29,7 @@ public partial class UpdateApp : ContentPage
 
 	private async void UpdateForiOS(object? sender, EventArgs e)
 	{
-		await Launcher.OpenAsync(new Uri("https://apps.apple.com/us/app/youcent-pay-without-money/id1620023350")).ConfigureAwait(false);
+		await Launcher.OpenAsync(new Uri("https://apps.apple.com/us/app/id1620023350")).ConfigureAwait(false);
 	}
 
 	private async void UpdateForWindows(object? sender, EventArgs e)
@@ -40,7 +40,7 @@ public partial class UpdateApp : ContentPage
 	//TODO: Add the link for MacOS later when its version up and running (for now just using iOS link)
 	private async void UpdateForMacOS(object? sender, EventArgs e)
 	{
-		await Launcher.OpenAsync(new Uri("https://apps.apple.com/us/app/youcent-pay-without-money/id1620023350")).ConfigureAwait(false);
+		await Launcher.OpenAsync(new Uri("https://apps.apple.com/us/app/id1620023350")).ConfigureAwait(false);
 	}
 
 	private async void UpdateForWeb(object? sender, EventArgs e)

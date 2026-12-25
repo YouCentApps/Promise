@@ -28,7 +28,6 @@
     <PackageReference Include="MailKit" />
     <PackageReference Include="MimeKit" />
     <!--<PackageReference Include="Scalar.AspNetCore" />-->
-    <PackageReference Include="System.Security.Cryptography.Pkcs" />
   </ItemGroup>
 
   <ItemGroup>

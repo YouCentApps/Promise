@@ -1,15 +1,15 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Razor">
 
-    <PropertyGroup>
-		<TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net10.0-windows10.0.19041.0</TargetFrameworks>
-		<!--<TargetFrameworks>net10.0-android</TargetFrameworks>
+	<PropertyGroup>
+		<TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows'))">$(TargetFrameworks);net11.0-windows10.0.19041.0</TargetFrameworks>
+		<TargetFrameworks>net11.0-android</TargetFrameworks>
 		<RuntimeIdentifiers>
 			android-arm64;android-x64
-		</RuntimeIdentifiers>-->
+		</RuntimeIdentifiers>
 
-		<TargetFrameworks>net10.0-ios;</TargetFrameworks>
+		<!--<TargetFrameworks>net11.0-ios;</TargetFrameworks>-->
 
-		<!--<TargetFrameworks>net10.0-android;net10.0-ios;net10.0-maccatalyst</TargetFrameworks> -->
+		<!--<TargetFrameworks>net11.0-android;net11.0-ios;net11.0-maccatalyst</TargetFrameworks> -->
         <!-- Note for MacCatalyst:
             The default runtime is maccatalyst-x64, except in Release config, in which case the default is maccatalyst-x64;maccatalyst-arm64.
             When specifying both architectures, use the plural <RuntimeIdentifiers> instead of the singular <RuntimeIdentifier>.
@@ -30,14 +30,15 @@
         <ApplicationId>app.YouCent</ApplicationId>
 
         <!-- Versions -->
-        <ApplicationDisplayVersion>2.0.13</ApplicationDisplayVersion>
-        <ApplicationVersion>52</ApplicationVersion>
+        <ApplicationDisplayVersion>2.0.14</ApplicationDisplayVersion>
+        <ApplicationVersion>53</ApplicationVersion>
 
         <WindowsPackageType>MSIX</WindowsPackageType>
 
 		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
 		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">15.0</SupportedOSPlatformVersion>
 		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">29.0</SupportedOSPlatformVersion>
+		<AndroidTargetSdkVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">37.1</AndroidTargetSdkVersion>
 		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
 		<TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
 		<DefaultLanguage>en-us</DefaultLanguage>
@@ -51,9 +52,9 @@
 			<AndroidIncludeDebugSymbols>true</AndroidIncludeDebugSymbols>
 		</PropertyGroup>
 
-		<PropertyGroup Condition="'$(TargetFramework)'=='net10.0-ios'">
-		  <CodesignKey>Apple Development: Created via API (596P8M6QQK)</CodesignKey>
-		  <CodesignProvision>VS: app.youcent Development</CodesignProvision>
+		<PropertyGroup Condition="'$(TargetFramework)'=='net11.0-ios'">
+		  <CodesignKey>iPhone Distribution</CodesignKey>
+		  <CodesignProvision></CodesignProvision>
 		  <ProvisioningType>manual</ProvisioningType>
 		</PropertyGroup>
 

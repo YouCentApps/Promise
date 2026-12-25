@@ -1,6 +1,7 @@
-﻿using MimeKit;
+﻿using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
+using MimeKit;
 
 namespace Promise.Api.Helpers;
 
@@ -96,11 +97,12 @@ internal sealed class MailSender
                 await smtp.ConnectAsync(_settings.Host, _settings.Port, SecureSocketOptions.StartTls, ct).ConfigureAwait(false);
             }
             await smtp.AuthenticateAsync(_settings.UserName, _settings.Password, ct).ConfigureAwait(false);
-            string response = await smtp.SendAsync(mail, ct).ConfigureAwait(false);
+            SendResult result = await smtp.SendAsync(mail, ct).ConfigureAwait(false);
             await smtp.DisconnectAsync(true, ct).ConfigureAwait(false);
-            
+
             #endregion
 
+            string? response = result.ResponseText;
             if (response != null)
             {
                 MainLogger.Log(" MAILKIT RESPONSE: " + response);

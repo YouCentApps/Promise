@@ -1,16 +1,12 @@
 # Docs for the Azure Web Apps Deploy action: https://github.com/Azure/webapps-deploy
 # More GitHub Actions for Azure: https://github.com/Azure/actions
 
-name: Build and deploy promisesite (web app)
+name: Build and deploy ASP.Net Core app to Azure Web App - promisesite
 
 on:
   push:
     branches:
-      - main
-    paths:
-      - 'Promise.Web/**'
-      - 'Promise.Comp/**'
-      - 'Promise.Common/**'
+      - 'main'
   workflow_dispatch:
 
 jobs:
@@ -25,13 +21,13 @@ jobs:
       - name: Set up .NET Core
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '3.1'
+          dotnet-version: 'v11.0'
 
       - name: Build with dotnet
-        run: dotnet build Promise.Web/Promise.Web.csproj --configuration Release
+        run: dotnet build --configuration Release
 
       - name: dotnet publish
-        run: dotnet publish Promise.Web/Promise.Web.csproj -c Release -o "${{env.DOTNET_ROOT}}/myapp"
+        run: dotnet publish -c Release -o "${{env.DOTNET_ROOT}}/myapp"
 
       - name: Upload artifact for deployment job
         uses: actions/upload-artifact@v4
@@ -55,9 +51,9 @@ jobs:
       - name: Login to Azure
         uses: azure/login@v2
         with:
-          client-id: ${{ secrets.AZUREAPPSERVICE_CLIENTID_7AE2C14F364D446C997FA4E5837DDC28 }}
-          tenant-id: ${{ secrets.AZUREAPPSERVICE_TENANTID_07D0821775554063A27AEADC9183655B }}
-          subscription-id: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_25BDEE4E35E744D38BEEC3ED125FC764 }}
+          client-id: "9bfc3257-0c69-490f-9729-a0bd61289adf"
+          tenant-id: "7604a239-8708-4d8c-afa2-21db8da95d6b"
+          subscription-id: "612165a9-f12c-4eb5-8499-226b7caceab7"
 
       - name: Deploy to Azure Web App
         id: deploy-to-webapp

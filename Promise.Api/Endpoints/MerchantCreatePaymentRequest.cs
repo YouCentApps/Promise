@@ -1,3 +1,4 @@
+using System.Data;
 using System.Data.Common;
 
 namespace Promise.Api.Endpoints;
@@ -19,21 +20,30 @@ internal static class MerchantCreatePaymentRequest
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                 return Results.Json(new { success = false, error = "No data or wrong data provided." });
             }
-            if (request.TypeId == TypeSubscription && (request.IntervalDays is null || request.IntervalDays < 1))
+            if (request.TypeId == TypeSubscription && (request.IntervalDays is null || request.IntervalDays < 1 || request.IntervalDays > 36500))
             {
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
-                return Results.Json(new { success = false, error = "Subscription requires IntervalDays >= 1." });
+                return Results.Json(new { success = false, error = "Subscription requires IntervalDays between 1 and 36500." });
+            }
+
+            if (request.Description?.Length > 247 || request.CallbackUrl?.OriginalString.Length > 512 ||
+                request.ExpiresDate <= DateTime.UtcNow || request.SubscriptionExpiresDate <= DateTime.UtcNow ||
+                (request.TypeId == TypeOneTime && (request.IntervalDays is not null || request.SubscriptionExpiresDate is not null)))
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                return Results.Json(new { success = false, error = "Invalid payment request details." });
             }
 
             using var db = context.RequestServices.GetRequiredService<PromiseDb>();
-            var merchant = MerchantAuth.Authenticate(db, request.Auth);
+            using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable).ConfigureAwait(false);
+            var merchant = MerchantAuth.Authenticate(db, request.Auth, context.RequestServices.GetRequiredService<IConfiguration>());
             if (merchant is null)
             {
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                 return Results.Json(new { success = false, error = "Invalid merchant credentials." });
             }
 
-            var token = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+            var token = MerchantAuth.GenerateCredential();
 
             var paymentRequest = new MerchantPaymentRequest
             {
@@ -53,6 +63,7 @@ internal static class MerchantCreatePaymentRequest
             db.MerchantPaymentRequests.Add(paymentRequest);
             await db.SaveChangesAsync().ConfigureAwait(false);
 
+            await transaction.CommitAsync().ConfigureAwait(false);
             return Results.Json(new ApiResponsePaymentRequest
             {
                 Success = true,
@@ -68,6 +79,16 @@ internal static class MerchantCreatePaymentRequest
                 IntervalDays = paymentRequest.IntervalDays,
                 SubscriptionExpiresDate = paymentRequest.SubscriptionExpiresDate
             });
+        }
+        catch (InvalidOperationException ex) when (MerchantDeadlock.IsWrappedDeadlock(ex))
+        {
+            return MerchantDeadlock.Conflict(context, "MerchantCreatePaymentRequest", ex);
+        }
+        catch (DbUpdateException ex)
+        {
+            MainLogger.LogError("Merchant database update failed: " + ex.Message);
+            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            return Results.Json(new { success = false, error = "Server error..." });
         }
         catch (DbException ex)
         {

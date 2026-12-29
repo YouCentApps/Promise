@@ -11,7 +11,7 @@ internal static class MerchantQueries
         {
             var auth = await context.Request.ReadFromJsonAsync<MerchantApiAuth>().ConfigureAwait(false);
             using var db = context.RequestServices.GetRequiredService<PromiseDb>();
-            var merchant = MerchantAuth.Authenticate(db, auth);
+            var merchant = MerchantAuth.Authenticate(db, auth, context.RequestServices.GetRequiredService<IConfiguration>());
             if (merchant is null)
             {
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
@@ -55,7 +55,7 @@ internal static class MerchantQueries
         {
             var auth = await context.Request.ReadFromJsonAsync<MerchantApiAuth>().ConfigureAwait(false);
             using var db = context.RequestServices.GetRequiredService<PromiseDb>();
-            var merchant = MerchantAuth.Authenticate(db, auth);
+            var merchant = MerchantAuth.Authenticate(db, auth, context.RequestServices.GetRequiredService<IConfiguration>());
             if (merchant is null)
             {
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
@@ -97,7 +97,7 @@ internal static class MerchantQueries
         {
             var auth = await context.Request.ReadFromJsonAsync<MerchantApiAuth>().ConfigureAwait(false);
             using var db = context.RequestServices.GetRequiredService<PromiseDb>();
-            var merchant = MerchantAuth.Authenticate(db, auth);
+            var merchant = MerchantAuth.Authenticate(db, auth, context.RequestServices.GetRequiredService<IConfiguration>());
             if (merchant is null)
             {
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;

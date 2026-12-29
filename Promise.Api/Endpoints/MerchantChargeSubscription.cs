@@ -1,3 +1,4 @@
+using System.Data;
 using System.Data.Common;
 
 namespace Promise.Api.Endpoints;
@@ -22,7 +23,8 @@ internal static class MerchantChargeSubscription
             }
 
             using var db = context.RequestServices.GetRequiredService<PromiseDb>();
-            var merchant = MerchantAuth.Authenticate(db, request.Auth);
+            using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable).ConfigureAwait(false);
+            var merchant = MerchantAuth.Authenticate(db, request.Auth, context.RequestServices.GetRequiredService<IConfiguration>());
             if (merchant is null)
             {
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
@@ -40,17 +42,25 @@ internal static class MerchantChargeSubscription
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                 return Results.Json(new { success = false, error = "Subscription is not active." });
             }
+            if (subscription.ExpiresDate.HasValue && subscription.ExpiresDate.Value <= DateTime.UtcNow)
+            {
+                subscription.StatusId = SubscriptionStatusExpired;
+                await db.SaveChangesAsync().ConfigureAwait(false);
+                await transaction.CommitAsync().ConfigureAwait(false);
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                return Results.Json(new { success = false, error = "Subscription has expired." });
+            }
+
             if (subscription.NextChargeDate > DateTime.UtcNow)
             {
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                 return Results.Json(new { success = false, error = "Next charge date has not arrived yet." });
             }
-            if (subscription.ExpiresDate.HasValue && subscription.ExpiresDate.Value < DateTime.UtcNow)
+
+            if (subscription.AmountCents < 1 || subscription.IntervalDays < 1 || subscription.IntervalDays > 36500 || subscription.SubscriberId == merchant.UserId)
             {
-                subscription.StatusId = SubscriptionStatusExpired;
-                await db.SaveChangesAsync().ConfigureAwait(false);
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
-                return Results.Json(new { success = false, error = "Subscription has expired." });
+                return Results.Json(new { success = false, error = "Invalid subscription." });
             }
 
             var payerBalance = db.Balances.FirstOrDefault(b => b.UserId == subscription.SubscriberId);
@@ -75,7 +85,12 @@ internal static class MerchantChargeSubscription
 
             payerBalance.Cents -= subscription.AmountCents;
             var merchantBalance = db.Balances.FirstOrDefault(b => b.UserId == merchant.UserId);
-            merchantBalance?.Cents += subscription.AmountCents;
+            if (merchantBalance is null || merchantBalance.Cents > long.MaxValue - subscription.AmountCents)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                return Results.Json(new { success = false, error = "Merchant balance unavailable." });
+            }
+            merchantBalance.Cents += subscription.AmountCents;
 
             subscription.NextChargeDate = DateTime.UtcNow.AddDays(subscription.IntervalDays);
 
@@ -95,12 +110,23 @@ internal static class MerchantChargeSubscription
             db.MerchantTransactions.Add(merchantTx);
             await db.SaveChangesAsync().ConfigureAwait(false);
 
+            await transaction.CommitAsync().ConfigureAwait(false);
             return Results.Json(new ApiResponsePaymentResult
             {
                 Success = true,
                 SubscriptionId = subscription.Id,
                 PromiseTransactionId = promiseTx.Id
             });
+        }
+        catch (InvalidOperationException ex) when (MerchantDeadlock.IsWrappedDeadlock(ex))
+        {
+            return MerchantDeadlock.Conflict(context, "MerchantChargeSubscription", ex);
+        }
+        catch (DbUpdateException ex)
+        {
+            MainLogger.LogError("Merchant database update failed: " + ex.Message);
+            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            return Results.Json(new { success = false, error = "Server error..." });
         }
         catch (DbException ex)
         {

@@ -1,3 +1,4 @@
+using System.Data;
 using System.Data.Common;
 
 namespace Promise.Api.Endpoints;
@@ -20,7 +21,8 @@ internal static class MerchantRefund
             }
 
             using var db = context.RequestServices.GetRequiredService<PromiseDb>();
-            var merchant = MerchantAuth.Authenticate(db, request.Auth);
+            using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable).ConfigureAwait(false);
+            var merchant = MerchantAuth.Authenticate(db, request.Auth, context.RequestServices.GetRequiredService<IConfiguration>());
             if (merchant is null)
             {
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
@@ -39,16 +41,21 @@ internal static class MerchantRefund
                 return Results.Json(new { success = false, error = "Can only refund a charge transaction." });
             }
 
-            // Check if already refunded
-            var existingRefund = db.MerchantTransactions.FirstOrDefault(t =>
-                t.PaymentRequestId == originalTx.PaymentRequestId &&
-                t.PayerId == originalTx.PayerId &&
-                t.TypeId == TransactionTypeRefund &&
-                t.AmountCents == originalTx.AmountCents);
+            var refundMemo = "Refund for transaction #" + originalTx.Id;
+            var existingRefund = (from refund in db.MerchantTransactions
+                                  join transfer in db.PromiseTransactions on refund.PromiseTransactionId equals transfer.Id
+                                  where refund.MerchantId == merchant.UserId && refund.TypeId == TransactionTypeRefund && transfer.Memo == refundMemo
+                                  select refund).FirstOrDefault();
             if (existingRefund is not null)
             {
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                 return Results.Json(new { success = false, error = "This transaction has already been refunded." });
+            }
+
+            if (originalTx.AmountCents < 1 || originalTx.PayerId == merchant.UserId)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                return Results.Json(new { success = false, error = "Invalid charge transaction." });
             }
 
             var merchantBalance = db.Balances.FirstOrDefault(b => b.UserId == merchant.UserId);
@@ -68,13 +75,18 @@ internal static class MerchantRefund
                 Date = DateTime.UtcNow,
                 Hash = hash,
                 IsBlockchain = false,
-                Memo = "Refund for transaction #" + originalTx.Id
+                Memo = refundMemo
             };
             db.PromiseTransactions.Add(promiseTx);
 
             merchantBalance.Cents -= originalTx.AmountCents;
             var payerBalance = db.Balances.FirstOrDefault(b => b.UserId == originalTx.PayerId);
-            payerBalance?.Cents += originalTx.AmountCents;
+            if (payerBalance is null || payerBalance.Cents > long.MaxValue - originalTx.AmountCents)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                return Results.Json(new { success = false, error = "Payer balance unavailable." });
+            }
+            payerBalance.Cents += originalTx.AmountCents;
 
             await db.SaveChangesAsync().ConfigureAwait(false);
 
@@ -92,11 +104,22 @@ internal static class MerchantRefund
             db.MerchantTransactions.Add(refundTx);
             await db.SaveChangesAsync().ConfigureAwait(false);
 
+            await transaction.CommitAsync().ConfigureAwait(false);
             return Results.Json(new ApiResponsePaymentResult
             {
                 Success = true,
                 PromiseTransactionId = promiseTx.Id
             });
+        }
+        catch (InvalidOperationException ex) when (MerchantDeadlock.IsWrappedDeadlock(ex))
+        {
+            return MerchantDeadlock.Conflict(context, "MerchantRefund", ex);
+        }
+        catch (DbUpdateException ex)
+        {
+            MainLogger.LogError("Merchant database update failed: " + ex.Message);
+            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            return Results.Json(new { success = false, error = "Server error..." });
         }
         catch (DbException ex)
         {

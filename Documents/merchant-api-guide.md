@@ -17,8 +17,8 @@ The YouCent Promise Payment API lets you accept **YouCent Promise (YCP)** paymen
 ## Prerequisites
 
 Before you integrate, you need:
-- A **YouCent Promise user account** (your merchant account).
-- An **ApiKey** and **ApiSecret** provided to you by the YouCent Promise team.
+- A **YouCent Promise user account** explicitly approved by the Promise owner for merchant enrollment. Registration is not open signup.
+- An **ApiKey** and **ApiSecret** obtained during approved registration; the secret is shown once.
 
 > Keep your `ApiSecret` private and never expose it in client-side code. All requests using your credentials must come from your backend server.
 
@@ -65,10 +65,10 @@ Content-Type: application/json
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `amountCents` | integer | ✅ | Amount in YCP cents. 100 = 1 USD equivalent. |
-| `description` | string | ❌ | Shown to the buyer on the payment page. |
+| `description` | string | ❌ | Shown to the buyer; maximum 247 characters. |
 | `typeId` | integer | ✅ | `1` = one-time payment |
 | `callbackUrl` | string (URL) | ❌ | Your webhook URL (stored for future use). |
-| `expiresDate` | datetime (UTC) | ❌ | If set, the payment link expires at this time. |
+| `expiresDate` | datetime (UTC) | ❌ | If set, must be in the future; the payment link expires at this time. |
 
 ### Subscription Payment
 
@@ -89,8 +89,8 @@ Same endpoint, with `typeId: 2` and additional fields:
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `typeId` | integer | ✅ | `2` = subscription |
-| `intervalDays` | integer | ✅ | Days between each recurring charge. Minimum 1. |
-| `subscriptionExpiresDate` | datetime (UTC) | ❌ | Hard end date for the subscription. Leave null for indefinite. |
+| `intervalDays` | integer | ✅ | Days between each recurring charge. From 1 to 36500. |
+| `subscriptionExpiresDate` | datetime (UTC) | ❌ | Future hard end date for the subscription. Leave null for indefinite. |
 
 ### Response
 
@@ -136,6 +136,8 @@ You don't need to do anything for this step. After you redirect the customer to 
 3. They confirm the payment with their password.
 4. For subscriptions, a `MerchantSubscription` is created and the first interval is charged immediately.
 
+The merchant must remain active and owner-approved when payment is confirmed. The buyer must provide their valid account password as well as a JWT. URL and body tokens must match.
+
 **Payment request statuses:**
 
 | StatusId | Meaning |
@@ -155,17 +157,13 @@ You can check whether a payment request has been completed:
 GET /pay/{token}
 ```
 
-No authentication required. Response includes `statusId` and `success: true/false`.
+No authentication required. Response includes `statusId` and `success: true/false`. Completed requests return `success: false` with status 2; inactive or unapproved merchants return 400.
 
 ```json
 {
-  "success": true,
-  "merchantName": "Acme Store",
-  "amountCents": 2500,
-  "description": "Order #1042 — Premium Plan",
-  "typeId": 1,
-  "statusId": 2,
-  "intervalDays": null
+  "success": false,
+  "error": "Payment request is no longer pending.",
+  "statusId": 2
 }
 ```
 
@@ -240,7 +238,7 @@ Content-Type: application/json
 
 **Notes:**
 - Full refund only (v1). The original charge amount is returned to the buyer.
-- Each charge can be refunded once.
+- Each charge can be refunded once, including separate recurring charges.
 - You (the merchant) must have sufficient balance to issue the refund.
 - Refunding a subscription charge does not automatically cancel the subscription — cancel separately if needed.
 
@@ -297,6 +295,7 @@ All error responses have the same shape:
 | `400` | Bad request — check the `error` field for details |
 | `401` | Invalid or inactive merchant credentials |
 | `404` | Resource not found (payment request, subscription, or transaction) |
+| `409` | Transaction conflicted with another one (payment request creation, payment, charge, refund) — retry |
 | `500` | Server error — contact YouCent Promise support |
 
 ---
@@ -308,5 +307,9 @@ All error responses have the same shape:
 - [ ] Build the customer-facing payment link as `https://promiseapi.azurewebsites.net/pay/<token>`.
 - [ ] For subscriptions: implement a daily scheduled job that calls `/merchant/subscription/charge` for due subscriptions.
 - [ ] Handle `"Subscriber has insufficient balance"` gracefully — notify the user or retry.
-- [ ] Store the `promiseTransactionId` and your `MerchantTransaction id` returned from charge/payment calls — you'll need the transaction ID to issue refunds.
+- [ ] Store the `promiseTransactionId`; obtain the merchant transaction ID from `/merchant/transactions` to issue refunds.
 - [ ] Test the full flow in development using `http://localhost:7800` before going live.
+
+## Operational notes
+
+Owner approval is managed by the Promise team. Removing owner approval or deactivation blocks merchant API operations and payment of pending requests; it does not automatically cancel subscriptions or pending requests. Contact support for offboarding or lost credentials; key rotation is not yet available. Requests do not have idempotency keys: after a timeout or server error, reconcile payment and transaction state before retrying. Subscription charging is scheduled by the merchant, not automatically.

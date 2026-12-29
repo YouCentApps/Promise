@@ -7,7 +7,7 @@
 
 ## 1. Overview
 
-The Merchant & Payment System extends the Promise platform to allow any registered Promise user to become a **merchant**. Merchants can:
+The Merchant & Payment System extends the Promise platform to allow explicitly approved registered Promise users to become a **merchant**. Merchants can:
 
 - Create **one-time payment requests** (checkout sessions) that a buyer pays once.
 - Create **subscription payment requests** that, once accepted by a buyer, can be charged repeatedly on a defined interval.
@@ -69,8 +69,8 @@ Merchant API endpoints (create payment request, charge subscription, refund, que
 - `ApiSecret` is **never stored**. Only its hash (`ApiSecretHash`) is stored, computed as:  
   `SHA256(SHA256(apiSecret) + salt)`  
   (same algorithm as user passwords, via `Security.GetPasswordHash`).
-- Both values are 64-character hex strings (two concatenated GUIDs, no dashes).
-- Authentication helper: `MerchantAuth.Authenticate(db, auth)` — returns the `Merchant` entity or `null` if invalid/inactive.
+- Both values are 64-character hex strings generated from 32 cryptographically random bytes.
+- Authentication helper: `MerchantAuth.Authenticate` returns the merchant only if credentials are valid, the record is active, and its user ID is on the current owner allowlist.
 
 **The ApiSecret is shown exactly once** — in the response to `POST /merchant/register`. It cannot be recovered; a new key pair would need to be generated if lost (not yet implemented — see Section 8).
 
@@ -78,47 +78,20 @@ Merchant API endpoints (create payment request, charge subscription, refund, que
 
 ## 4. How to Onboard a New Merchant (Current Manual Process)
 
-There is no admin UI yet. There are two options:
+There is no admin UI and registration is default-deny. An owner must verify the account out of band and explicitly add its existing database `Users.Id` to the server's `MerchantRegistration:AllowedUserIds` configuration, for example:
 
-### Option A — Via API (preferred)
-The user must already have a Promise account. They (or support on their behalf) call `POST /merchant/register` while authenticated with their user JWT.
-
-```
-POST /merchant/register
-Authorization: Bearer <user_jwt>
-Content-Type: application/json
-
-{
-  "user": { "login": "their_username", "password": "their_password" },
-  "merchantName": "Acme Store",
-  "website": "https://acme.example.com"
-}
+```json
+{ "MerchantRegistration": { "AllowedUserIds": [ "123456", "234567" ] } }
 ```
 
-The response contains `apiKey` and `apiSecret` — **save and deliver these to the merchant immediately**; the secret cannot be retrieved again.
+Use trusted deployment configuration (e.g. environment variables `MerchantRegistration__AllowedUserIds__0=123456` and `MerchantRegistration__AllowedUserIds__1=234567`), not client-supplied names or IDs. Missing or empty configuration denies everyone. Protect configuration write access and account credentials. The same allowlist is required for every merchant-authenticated operation and for accepting payment tokens, including records that already exist. `IsActive` must also be true. Existing active rows are not automatically trusted: audit each account before adding its ID.
 
-### Option B — Directly in the Database (emergency/support only)
-1. Confirm the user exists in `Users` and note their `Id`.
-2. Generate a 64-char `ApiKey` (e.g., two `NEWID()` GUIDs concatenated, no dashes).
-3. Generate a 64-char `ApiSecret` the same way — note it for delivery.
-4. Compute salt and hash in a helper script or use the API approach instead.
-5. Insert into `Merchants`:
+The approved user signs in and calls `POST /merchant/register` with their own JWT, login, password, merchant name and optional website. Both JWT and account password are verified; the authenticated database user ID is checked against the allowlist. Unapproved users receive `403`. On success, the API secret is returned only once; store it securely. Keep the approved ID on the allowlist for as long as the merchant is authorized.
 
-```sql
-DECLARE @userId     bigint      = <user_id>;
-DECLARE @apiKey     nvarchar(64) = N'<generated_64_char_key>';
-DECLARE @apiSecret  nvarchar(64) = N'<generated_64_char_secret>';
-DECLARE @salt       nvarchar(32) = N'<random_base64_salt>';
--- ApiSecretHash must be computed by the same SHA256(SHA256(secret)+salt) algorithm.
--- Use Option A instead to avoid manual hashing.
+### Offboarding
 
-INSERT INTO Merchants (UserId, Name, Website, ApiKey, ApiSecretHash, Salt, IsActive, CreatedDate)
-VALUES (@userId, N'Merchant Name', N'https://...', @apiKey, N'<computed_hash>', @salt, 1, GETDATE());
-```
+Set `Merchants.IsActive = 0` using a controlled database operation, and remove the ID from the allowlist using trusted deployment configuration. An inactive merchant cannot authenticate, create requests, charge, refund, or accept pending payment tokens. In-flight payments and database deactivation serialize: transactions committed before deactivation remain valid, while subsequent attempts fail. Configuration changes alone do not synchronize with in-flight operations and may require deployment/reload; use database deactivation to establish the offboarding boundary. Deactivation does not cancel subscriptions or pending requests; reactivation may make unexpired pending requests and active subscriptions usable again. For permanent offboarding, also cancel pending requests and subscriptions in the database, and reconcile outstanding balances/refunds. Never delete or alter transaction audit records. Key rotation is not implemented.
 
-> ⚠️ **Strongly prefer Option A.** Manual DB inserts risk hash mismatches that will cause all API calls to fail silently.
-
----
 
 ## 5. API Endpoints Reference
 
@@ -157,7 +130,7 @@ Register an existing Promise user as a merchant.
   "isActive": true
 }
 ```
-**Notes:** `apiSecret` is returned **only once**. `409` if user is already a merchant.
+**Notes:** Owner approval via configured user ID and the correct account password are required; `403` if not approved, `401` if credentials are invalid, `409` if already a merchant. `apiSecret` is returned **only once**.
 
 ---
 
@@ -178,7 +151,7 @@ Create a payment request (checkout session).
   "subscriptionExpiresDate": null
 }
 ```
-`typeId`: 1 = OneTime, 2 = Subscription. For subscriptions, `intervalDays` is required (≥ 1).
+`typeId`: 1 = OneTime, 2 = Subscription. For subscriptions, `intervalDays` is required (1–36500). Expiry dates must be in the future; one-time requests cannot include subscription fields. Description is limited to 247 characters.
 
 **Success response `200`:**
 ```json
@@ -221,7 +194,7 @@ Returns `success: false` with an error message if the request is not found, not 
 ---
 
 ### `POST /pay/{token}`
-Execute a payment (one-time) or set up a subscription. The token in the URL is informational; the token in the body is the authoritative value used by the endpoint.
+Execute a payment (one-time) or set up a subscription. The token in the URL and body must match exactly.
 
 **Auth:** User JWT  
 **Request body:**
@@ -242,7 +215,8 @@ Execute a payment (one-time) or set up a subscription. The token in the URL is i
 For subscriptions, `subscriptionId` will be set. The `promiseTransactionId` is the ID in `PromiseTransactions` (the actual balance transfer record).
 
 **Business rules enforced:**
-- Buyer must have sufficient balance.
+- Buyer JWT and account password must be valid; buyer must have sufficient balance.
+- Merchant must be active and owner-allowlisted, including at the time of payment.
 - Payment request must be `Pending` and not expired.
 - Merchant cannot pay their own payment request.
 
@@ -294,7 +268,7 @@ Refund a previous charge transaction. Full refund only; partial refunds are not 
 ```
 **Notes:**
 - Only `Charge` (TypeId = 1) transactions can be refunded.
-- Each charge can be refunded only once (duplicate check on `PaymentRequestId + PayerId + TypeId + AmountCents`).
+- Each charge can be refunded only once. The existing refund transfer memo identifies the original merchant transaction; preserve those audit records and memos.
 - Merchant must have sufficient balance to issue the refund.
 
 ---
@@ -442,7 +416,7 @@ Result:
 
 | Area | Current State | Future |
 |---|---|---|
-| Merchant self-signup | Manual via API or DB | Web UI / automated signup flow |
+| Merchant enrollment | Owner-managed user ID allowlist and API registration | Admin tooling |
 | API key rotation | Not implemented | Endpoint to regenerate key pair |
 | Partial refunds | Not supported | Could be added with `refundAmountCents` field |
 | Auto-charging subscriptions | Merchant must call charge endpoint manually | Server-side background scheduler / Azure Function |
@@ -454,13 +428,17 @@ Result:
 
 ---
 
+### Rollout and concurrency
+
+Payment, subscription charge, and refund use SQL Server serializable transactions for their state checks, both balance updates, and audit records. Other balance-writing paths must use compatible transaction isolation; coordinate the separate `SendPromises` rollout before enabling merchants. SQL Server can abort deadlocks, which return `409` with a retry message; reconcile state before retrying, especially after an ambiguous commit/network failure. These APIs do not provide idempotency keys. Cancellation and offboarding must use database writes, and production rollout requires SQL Server integration/concurrency tests. Existing refund detection relies on the original generated transfer memo; review legacy data before enabling. No merchant API production usage is assumed. Configure rate limits at the gateway for registration, payment tokens, and merchant authentication before exposure; these endpoints do not implement per-merchant abuse throttling.
+
 ## 9. Error Response Format
 
 All endpoints return a consistent JSON body on error:
 ```json
 { "success": false, "error": "Human-readable error message." }
 ```
-HTTP status codes used: `400` Bad Request, `401` Unauthorized, `404` Not Found, `409` Conflict, `500` Server Error.
+HTTP status codes used: `400` Bad Request, `401` Unauthorized, `403` registration not approved, `404` Not Found, `409` Conflict (already a merchant, or a transaction deadlock that can be retried), `500` Server Error.
 
 ---
 

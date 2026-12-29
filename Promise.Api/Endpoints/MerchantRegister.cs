@@ -16,7 +16,7 @@ internal static class MerchantRegister
                 return Results.Json(new { success = false, error = "Server error... Please try again later." });
             }
             var request = await context.Request.ReadFromJsonAsync<MerchantRegisterRequest>().ConfigureAwait(false);
-            if (request?.User?.Login is null || request.User.Password is null || string.IsNullOrWhiteSpace(request.MerchantName))
+            if (request?.User?.Login is null || request.User.Password is null || string.IsNullOrWhiteSpace(request.MerchantName) || request.MerchantName.Length > 100 || request.Website?.Length > 256)
             {
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
                 return Results.Json(new { success = false, error = "No data or wrong data provided." });
@@ -37,6 +37,18 @@ internal static class MerchantRegister
                 return Results.Json(new { success = false, error = "User not found." });
             }
 
+            if (!MerchantAuth.IsApproved(context.RequestServices.GetRequiredService<IConfiguration>(), dbUser.Id))
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return Results.Json(new { success = false, error = "Merchant registration is not approved." });
+            }
+            if (dbUser.Password is null || dbUser.Salt is null ||
+                !MerchantAuth.HashesEqual(Security.GetPasswordHash(request.User.Password, dbUser.Salt), dbUser.Password))
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return Results.Json(new { success = false, error = "Invalid user credentials." });
+            }
+
             var existing = db.Merchants.FirstOrDefault(m => m.UserId == dbUser.Id);
             if (existing is not null)
             {
@@ -44,8 +56,8 @@ internal static class MerchantRegister
                 return Results.Json(new { success = false, error = "User is already a merchant." });
             }
 
-            var apiKey = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
-            var apiSecret = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+            var apiKey = MerchantAuth.GenerateCredential();
+            var apiSecret = MerchantAuth.GenerateCredential();
             var salt = Security.GetSalt();
             var apiSecretHash = Security.GetPasswordHash(apiSecret, salt);
 
@@ -73,6 +85,12 @@ internal static class MerchantRegister
                 ApiSecret = apiSecret,
                 IsActive = true
             });
+        }
+        catch (DbUpdateException ex)
+        {
+            MainLogger.LogError("Merchant database update failed: " + ex.Message);
+            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            return Results.Json(new { success = false, error = "Server error..." });
         }
         catch (DbException ex)
         {

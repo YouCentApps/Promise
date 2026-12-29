@@ -30,16 +30,11 @@ internal static class SignIn
                 return Results.Json(new { success = false, error = "No data or wrong data provided" });
             }
             var dbUser = db.Users.FirstOrDefault(u => u.Login == user.Login);
-            if (dbUser is null || dbUser.Password is null || dbUser.Salt is null)
+            if (dbUser is null || dbUser.Password is null || dbUser.Salt is null ||
+                Security.GetPasswordHash(user.Password, dbUser.Salt) != dbUser.Password)
             {
-                context.Response.StatusCode = StatusCodes.Status404NotFound;
-                return Results.Json(new { success = false, error = "User not found" });
-            }
-            var hash = Security.GetPasswordHash(user.Password, dbUser.Salt);
-            if (hash != dbUser.Password)
-            {
-                context.Response.StatusCode = StatusCodes.Status403Forbidden;
-                return Results.Json(new { auth = false, error = "Wrong password!" });
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return Results.Json(new { success = false, error = "Invalid username or password." });
             }
 
             if (jwtSecret is null)

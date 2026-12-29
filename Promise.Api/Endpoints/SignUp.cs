@@ -1,5 +1,6 @@
 ﻿using System.Data.Common;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using static Promise.Api.Helpers.MailSender;
 
 namespace Promise.Api.Endpoints;
@@ -24,10 +25,13 @@ internal static class SignUp
                 return Results.Json(new { success = false, error = "Server error..." });
             }
             if (user is null || user.Login is null || user.Password is null ||
-                user.Login.Length < AppPolicy.MinimumUsernameLength || user.Password.Length < AppPolicy.MinimumPasswordLength)
+                user.Login.Length < AppPolicy.MinimumUsernameLength || user.Login.Length > AppPolicy.MaximumUsernameLength ||
+                user.Password.Length < AppPolicy.MinimumPasswordLength || user.Password.Length > AppPolicy.MaximumPasswordLength ||
+                user.Login.Any(c => !char.IsAsciiLetterOrDigit(c)) ||
+                !Regex.IsMatch(user.Password, AppPolicy.PasswordRegex, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)))
             {
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
-                return Results.Json(new { success = false, error = "No data or wrong data provided" });
+                return Results.Json(new { success = false, error = "Username or password does not meet the signup requirements." });
             }
             var dbUser = db.Users.FirstOrDefault(u => u.Login == user.Login);
             if (dbUser != null)

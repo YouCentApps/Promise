@@ -46,13 +46,8 @@ internal static class RestoreAccessUseTel
             var accessRestore = await db.Set<AccessRestore>().FirstOrDefaultAsync(ar => ar.UserId == user.Id).ConfigureAwait(false);
             if (accessRestore != null)
             {
-                accessRestore.UseSecretTryNumber = 0;
-                accessRestore.UseEmailTryNumber = 0;
                 accessRestore.UseTelTryNumber = 0;
                 accessRestore.UseTelTryDate = null;
-                accessRestore.UseEmailTryDate = null;
-                accessRestore.UseSecretTryDate = null;
-                db.Set<AccessRestore>().Update(accessRestore);
             }
 
             db.Users.Update(user);
@@ -104,7 +99,6 @@ internal static class RestoreAccessUseTel
         {
             accessRestore.UseTelTryNumber++;
             accessRestore.UseTelTryDate = DateTime.UtcNow;
-            db.Set<AccessRestore>().Update(accessRestore);
         }
         await db.SaveChangesAsync().ConfigureAwait(false);
 

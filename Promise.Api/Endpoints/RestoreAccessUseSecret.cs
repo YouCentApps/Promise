@@ -1,10 +1,12 @@
+using System.Data;
 using System.Data.Common;
 
 namespace Promise.Api.Endpoints;
 
 internal static class RestoreAccessUseSecret
 {
-    private static string errorReason = string.Empty;
+    private const int MaximumAttempts = 3;
+    private static readonly TimeSpan AttemptWindow = TimeSpan.FromMinutes(10);
     public static async Task<IResult> Run(HttpContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -26,16 +28,43 @@ internal static class RestoreAccessUseSecret
                 return Results.Json(new { success = false, error = "User not found." });
             }
 
+            using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable).ConfigureAwait(false);
             var personalData = await db.PersonalData.FirstOrDefaultAsync(pd => pd.UserId == user.Id).ConfigureAwait(false);
             if (personalData is null || string.IsNullOrEmpty(personalData.SecretHash))
             {
                 return Results.Json(new { success = false, error = "Sorry, you did not save a secret word before." });
             }
 
+            var accessRestore = await db.Set<AccessRestore>().FirstOrDefaultAsync(ar => ar.UserId == user.Id).ConfigureAwait(false);
+            var now = DateTime.UtcNow;
+            if (accessRestore is not null && accessRestore.UseSecretTryNumber >= MaximumAttempts &&
+                accessRestore.UseSecretTryDate.HasValue && accessRestore.UseSecretTryDate.Value > now - AttemptWindow)
+            {
+                context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                return Results.Json(new { success = false, error = "Too many attempts. Please try again later or use another recovery method." });
+            }
+
             var secretHash = Security.GetHash(request.UseData + personalData.Salt);
             if (secretHash != personalData.SecretHash)
             {
-                await TrackFailedAttempt(db, user.Id).ConfigureAwait(false);
+                if (accessRestore is null)
+                {
+                    accessRestore = new AccessRestore { UserId = user.Id };
+                    db.Set<AccessRestore>().Add(accessRestore);
+                }
+                if (!accessRestore.UseSecretTryDate.HasValue || accessRestore.UseSecretTryDate.Value <= now - AttemptWindow)
+                {
+                    accessRestore.UseSecretTryNumber = 0;
+                }
+                accessRestore.UseSecretTryNumber++;
+                accessRestore.UseSecretTryDate = now;
+                await db.SaveChangesAsync().ConfigureAwait(false);
+                await transaction.CommitAsync().ConfigureAwait(false);
+                if (accessRestore.UseSecretTryNumber >= MaximumAttempts)
+                {
+                    context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                    return Results.Json(new { success = false, error = "Too many attempts. Please try again later or use another recovery method." });
+                }
                 return Results.Json(new { success = false, error = "Incorrect secret word." });
             }
 
@@ -43,7 +72,6 @@ internal static class RestoreAccessUseSecret
             var newPasswordHash = Security.GetPasswordHash(newPassword, user.Salt!);
             user.Password = newPasswordHash;
 
-            var accessRestore = await db.Set<AccessRestore>().FirstOrDefaultAsync(ar => ar.UserId == user.Id).ConfigureAwait(false);
             if (accessRestore != null)
             {
                 accessRestore.UseSecretTryNumber = 0;
@@ -57,48 +85,27 @@ internal static class RestoreAccessUseSecret
 
             db.Users.Update(user);
             await db.SaveChangesAsync().ConfigureAwait(false);
+            await transaction.CommitAsync().ConfigureAwait(false);
 
             return Results.Json(new { success = true, newPassword });
         }
-        catch (InvalidOperationException ex)
+        catch (InvalidOperationException ex) when (ex.InnerException is DbUpdateException { InnerException: Microsoft.Data.SqlClient.SqlException { Number: 1205 } } or Microsoft.Data.SqlClient.SqlException { Number: 1205 })
         {
-            MainLogger.LogError($"An error occurred while restoring access. {errorReason} Exception: {ex.Message}");
-            context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-            return Results.Json(new { success = false, error = errorReason });
+            MainLogger.LogError("Concurrent secret recovery attempt was rolled back: " + ex.Message);
+            context.Response.StatusCode = StatusCodes.Status409Conflict;
+            return Results.Json(new { success = false, error = "The recovery attempt conflicted with another operation. Please try again." });
+        }
+        catch (DbUpdateException ex)
+        {
+            MainLogger.LogError($"An error occurred while restoring access. Exception: {ex.Message}");
+            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            return Results.Json(new { success = false, error = "Something went wrong. Please try again later." });
         }
         catch (DbException ex)
         {
             MainLogger.LogError($"An error occurred while restoring access. Exception: {ex.Message}");
             context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-            return Results.Json(new { success = false, error = "Something went wrong... " + errorReason });
-        }
-    }
-
-    private static async Task TrackFailedAttempt(PromiseDb db, long userId)
-    {
-        var accessRestore = await db.Set<AccessRestore>().FirstOrDefaultAsync(ar => ar.UserId == userId).ConfigureAwait(false);
-        if (accessRestore == null)
-        {
-            accessRestore = new AccessRestore
-            {
-                UserId = userId,
-                UseSecretTryDate = DateTime.UtcNow,
-                UseSecretTryNumber = 1
-            };
-            db.Set<AccessRestore>().Add(accessRestore);
-        }
-        else
-        {
-            accessRestore.UseSecretTryNumber++;
-            accessRestore.UseSecretTryDate = DateTime.UtcNow;
-            db.Set<AccessRestore>().Update(accessRestore);
-        }
-        await db.SaveChangesAsync().ConfigureAwait(false);
-
-        if (accessRestore.UseSecretTryNumber >= 3)
-        {
-            errorReason = "You have reached the maximum number of attempts. Please contact us or use other way to restore access.";
-            throw new InvalidOperationException("Maximum number of attempts reached for user ID: " + userId);
+            return Results.Json(new { success = false, error = "Something went wrong. Please try again later." });
         }
     }
 

@@ -1,4 +1,5 @@
-﻿using System.Data.Common;
+﻿using System.Data;
+using System.Data.Common;
 
 namespace Promise.Api.Endpoints;
 
@@ -72,9 +73,10 @@ internal static class SendPromises
                 return Results.Json(new { success = false, error = "Sender and receiver cannot be the same." });
             }
 
+            using var dbTransaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable).ConfigureAwait(false);
             var balance = db.Balances.FirstOrDefault(b => b.UserId == sender.Id);
             var limit = db.PromiseLimits.FirstOrDefault(l => l.UserId == sender.Id);
-            if (balance is null || limit is null || (balance.Cents + limit.Cents) < userTransaction.Cents)
+            if (balance is null || limit is null || (decimal)balance.Cents + limit.Cents < userTransaction.Cents)
             {
                 MainLogger.LogError("Not enough promises for send promises request for username: " + sender.Login);
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
@@ -86,6 +88,12 @@ internal static class SendPromises
                 MainLogger.LogError("Receiver balance not found for send promises request for username: " + receiver.Login);
                 context.Response.StatusCode = StatusCodes.Status404NotFound;
                 return Results.Json(new { success = false, error = "Something went wrong. Please try again later." });
+            }
+            if (balance.Cents < long.MinValue + userTransaction.Cents || recieverBalance.Cents > long.MaxValue - userTransaction.Cents)
+            {
+                MainLogger.LogError("Balance overflow prevented for send promises request.");
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                return Results.Json(new { success = false, error = "The transfer amount cannot be processed." });
             }
             var transaction = new PromiseTransaction
             {
@@ -103,7 +111,20 @@ internal static class SendPromises
             db.Entry(balance).Property(x => x.Cents).IsModified = true;
             db.Entry(recieverBalance).Property(x => x.Cents).IsModified = true;
             await db.SaveChangesAsync().ConfigureAwait(false);
+            await dbTransaction.CommitAsync().ConfigureAwait(false);
             return Results.Json(new { success = true, error = "" });
+        }
+        catch (InvalidOperationException ex) when (ex.InnerException is DbUpdateException { InnerException: Microsoft.Data.SqlClient.SqlException { Number: 1205 } } or Microsoft.Data.SqlClient.SqlException { Number: 1205 })
+        {
+            MainLogger.LogError("Concurrent send promises request was rolled back: " + ex.Message);
+            context.Response.StatusCode = StatusCodes.Status409Conflict;
+            return Results.Json(new { success = false, error = "The transfer conflicted with another operation. Please try again." });
+        }
+        catch (DbUpdateException ex)
+        {
+            MainLogger.LogError("Error saving send promises request: " + ex.Message);
+            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            return Results.Json(new { success = false, error = "Server error... Please try again later." });
         }
         catch (DbException ex)
         {

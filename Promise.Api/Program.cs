@@ -67,6 +67,7 @@ var connectionString = configuration.GetConnectionString("DefaultConnection");
 builder.Services.AddDbContext<PromiseDb>(options => options.UseSqlServer(connectionString));
 var mailSettings = configuration.GetSection(nameof(MailSettings));
 builder.Services.Configure<MailSettings>(mailSettings);
+builder.Services.AddRateLimiter(ApiRateLimits.Configure);
 
 var app = builder.Build();
 
@@ -104,6 +105,9 @@ else
     app.UseHttpsRedirection();
 }
 
+app.UseRouting();
+app.UseRateLimiter();
+
 string? jwtSecret = configuration["Jwt:Secret"];
 
 // MinVerSup endpoint. It checks if the version of the APP is supported.
@@ -121,6 +125,7 @@ app.MapPost("/signin", async (HttpContext context) =>
     return await SignIn.Run(context, jwtSecret).ConfigureAwait(false);
 })
 .Accepts<User>("application/json")
+.RequireRateLimiting(ApiRateLimits.Signin)
 .WithName("SignIn")
 .WithSummary("Sign in user")
 .WithDescription("Authenticates a user and returns a JWT token.");
@@ -132,6 +137,7 @@ app.MapPost("/signup", async (HttpContext context) =>
     return await SignUp.Run(context).ConfigureAwait(false);
 })
 .Accepts<User>("application/json")
+.RequireRateLimiting(ApiRateLimits.Signup)
 .WithName("SignUp")
 .WithSummary("Register new user")
 .WithDescription("Creates a new user account.");
@@ -154,6 +160,7 @@ app.MapPut("/dataupdate", async (HttpContext context) =>
     return await DataUpdate.Run(context).ConfigureAwait(false);
 })
 .Accepts<UserData>("application/json")
+.RequireRateLimiting(ApiRateLimits.Signin)
 .WithName("UpdateUserData")
 .WithSummary("Update user personal data")
 .WithDescription("Updates user's personal information.");
@@ -165,6 +172,7 @@ app.MapDelete("/deleteuser", async (HttpContext context) =>
     return await DeleteUser.Run(context, jwtSecret).ConfigureAwait(false);
 })
 .Accepts<User>("application/json")
+.RequireRateLimiting(ApiRateLimits.Signin)
 .WithName("DeleteUser")
 .WithSummary("Delete user account")
 .WithDescription("Permanently deletes a user account. Requires authentication.");
@@ -176,6 +184,7 @@ app.MapPut("/updatepassword", async (HttpContext context) =>
     return await UpdatePassword.Run(context, jwtSecret).ConfigureAwait(false);
 })
 .Accepts<UserUpdate>("application/json")
+.RequireRateLimiting(ApiRateLimits.Signin)
 .WithName("UpdatePassword")
 .WithSummary("Update user password")
 .WithDescription("Changes the user's password. Requires authentication.");
@@ -187,6 +196,7 @@ app.MapPost("/sendpromises", async (HttpContext context) =>
     return await SendPromises.Run(context, jwtSecret).ConfigureAwait(false);
 })
 .Accepts<UserTransaction>("application/json")
+.RequireRateLimiting(ApiRateLimits.Transfer)
 .WithName("SendPromises")
 .WithSummary("Send promises to another user")
 .WithDescription("Transfers YouCent Promises (YCP) from one user to another. Requires authentication.");
@@ -209,6 +219,7 @@ app.MapPut("/restoreaccessusesecret", async (HttpContext context) =>
     return await RestoreAccessUseSecret.Run(context).ConfigureAwait(false);
 })
 .Accepts<RestoreAccessInfo>("application/json")
+.RequireRateLimiting(ApiRateLimits.Recovery)
 .WithName("RestoreAccessWithSecret")
 .WithSummary("Restore access using secret word")
 .WithDescription("Restores account access by verifying the user's secret word.");
@@ -220,6 +231,7 @@ app.MapPut("/restoreaccessuseemail", async (HttpContext context) =>
     return await RestoreAccessUseEmail.Run(context).ConfigureAwait(false);
 })
 .Accepts<RestoreAccessInfo>("application/json")
+.RequireRateLimiting(ApiRateLimits.Recovery)
 .WithName("RestoreAccessWithEmail")
 .WithSummary("Restore access using email")
 .WithDescription("Restores account access by sending a verification email.");
@@ -231,6 +243,7 @@ app.MapPost("/restoreaccessusetel", async (HttpContext context) =>
     return await RestoreAccessUseTel.Run(context).ConfigureAwait(false);
 })
 .Accepts<RestoreAccessInfo>("application/json")
+.RequireRateLimiting(ApiRateLimits.Recovery)
 .WithName("RestoreAccessWithPhone")
 .WithSummary("Restore access using phone number")
 .WithDescription("Restores account access by verifying the user's phone number.");
@@ -253,6 +266,7 @@ app.MapPut("/updatecurrencypreference", async (HttpContext context) =>
     return await UpdateCurrencyPreference.Run(context).ConfigureAwait(false);
 })
 .Accepts<CurrencyPreferenceUpdate>("application/json")
+.RequireRateLimiting(ApiRateLimits.Signin)
 .WithName("UpdateCurrencyPreference")
 .WithSummary("Update user's currency preference")
 .WithDescription("Changes the user's preferred currency for display.");
@@ -266,6 +280,7 @@ app.MapPost("/merchant/register", async (HttpContext context) =>
     return await MerchantRegister.Run(context, jwtSecret).ConfigureAwait(false);
 })
 .Accepts<MerchantRegisterRequest>("application/json")
+.RequireRateLimiting(ApiRateLimits.Signin)
 .WithName("MerchantRegister")
 .WithSummary("Register as a merchant")
 .WithDescription("Registers the authenticated user as a merchant and returns API credentials.");
@@ -297,6 +312,7 @@ app.MapPost("/pay/{token}", async (HttpContext context, string token) =>
     return await PayByToken.RunPost(context, jwtSecret).ConfigureAwait(false);
 })
 .Accepts<PayByTokenRequest>("application/json")
+.RequireRateLimiting(ApiRateLimits.Signin)
 .WithName("PayByToken")
 .WithSummary("Pay a payment request")
 .WithDescription("Executes payment for a one-time request or sets up a subscription. Requires authentication.");

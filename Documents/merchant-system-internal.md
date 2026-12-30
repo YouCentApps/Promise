@@ -1,6 +1,6 @@
 # Promise Merchant & Payment System — Internal Reference
-**Version:** 1.1  
-**Date:** 2026-04-20  
+**Version:** 1.2  
+**Date:** 2026-12-28
 **Audience:** Developers, Support, Internal Operations
 
 ---

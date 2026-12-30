@@ -1,6 +1,6 @@
 # Promise Payments — Merchant Integration Guide
-**Version:** 1.1  
-**Date:** 2025-04-20
+**Version:** 1.2  
+**Date:** 2026-12-28
 
 ---
 

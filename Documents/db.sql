@@ -55,19 +55,6 @@ CREATE TABLE Balances
 );
 
 
--- OneTimePasswords definition
-
-
-CREATE TABLE OneTimePasswords
-(
-    UserId bigint NOT NULL,
-    Value nvarchar(256) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
-    Expiration datetime2 NOT NULL,
-    CONSTRAINT PK_OneTimePasswords_UserId PRIMARY KEY (UserId),
-    CONSTRAINT FK_OneTimePasswords_UserId_Users_Id FOREIGN KEY (UserId) REFERENCES Users(Id)
-);
-
-
 -- PromiseLimits definition
 
 

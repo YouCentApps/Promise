@@ -12,6 +12,9 @@ public class AppState
     
     public bool IsUpdateRequired { get; set; }
 
+    // Where to go after sign in; deliberately kept by Clean()
+    public string? ReturnRoute { get; set; }
+
     public long UserId { get; set; }
 
     public string? Username { get; set; }

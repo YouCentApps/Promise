@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.Logging;
+using Microsoft.Maui.LifecycleEvents;
 using Promise.Native.Services;
 
 namespace Promise.Native;
@@ -16,6 +17,10 @@ internal static class MauiProgram
 			});
 
 		builder.Services.AddMauiBlazorWebView();
+
+		var paymentLinks = new PaymentLinks();
+		builder.Services.AddSingleton(paymentLinks);
+		builder.ConfigureLifecycleEvents(events => AppLinkLifecycle.Register(events, paymentLinks));
 
 		builder.Services.AddScoped<IMyEnvironment, MyEnvironment>();
 		builder.Services.AddScoped<ISettings, NativeSettings>();

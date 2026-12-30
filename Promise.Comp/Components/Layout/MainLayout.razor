@@ -1,4 +1,5 @@
 @inherits LayoutComponentBase
+@implements IDisposable
 @using System.Text.Json
 @using System.Text
 @inject ISessionStorage sessionStorage
@@ -7,6 +8,7 @@
 @inject NavigationManager navigationManager
 @inject IMyEnvironment myEnvironment
 @inject INavigationManager navigationManagerCrossplatform
+@inject PaymentLinks paymentLinks
 
 <div class="page">
     <div class="sidebar">
@@ -37,6 +39,18 @@
     private bool isSignedIn;
     private string api => settings.ApiEndpoint;
 
+    protected override void OnInitialized()
+    {
+        paymentLinks.PendingRouteChanged += OnPendingRouteChanged;
+    }
+
+    public void Dispose()
+    {
+        paymentLinks.PendingRouteChanged -= OnPendingRouteChanged;
+    }
+
+    // Re-rendering makes OnAfterRenderAsync pick up the link once all startup checks allow it
+    private void OnPendingRouteChanged(object? sender, EventArgs e) => InvokeAsync(StateHasChanged);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -77,6 +91,10 @@
         if (!isSignedIn && !appState.IsSignedInChecked && !appState.IsSignedInChecking)
         {
             appState.IsSignedInChecking = true;
+            if (PaymentLinks.TryGetRoute(new Uri(navigationManager.Uri).AbsolutePath, out var currentRoute))
+            {
+                appState.ReturnRoute = currentRoute;
+            }
             navigationManager.NavigateTo("/signin");
             return;
         }
@@ -85,6 +103,11 @@
             appState.IsSignedInChecking = false;
             isSignedIn = appState.IsSignedIn;
             StateHasChanged();
+        }
+        if (appState.IsSignedInChecked && !appState.IsSignedInChecking
+            && paymentLinks.TakePendingRoute() is { } pendingRoute)
+        {
+            navigationManager.NavigateTo(pendingRoute);
         }
     }
 

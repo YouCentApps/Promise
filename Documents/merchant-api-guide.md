@@ -123,7 +123,7 @@ Or, to open the YouCent Promise native app directly on mobile (if installed):
 https://promiseapi.azurewebsites.net/pay/<token>
 ```
 
-The same URL handles both web and deep link — Android and iOS YouCent Promise apps are registered to intercept it.
+The same URL handles both web and deep link — it opens the YouCent Promise app on Android and iOS, and otherwise the web app's payment page.
 
 ---
 

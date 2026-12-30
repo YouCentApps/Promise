@@ -177,6 +177,8 @@ Create a payment request (checkout session).
 ### `GET /pay/{token}`
 Get public details of a payment request. No authentication required.
 
+Requests that accept `text/html` (a browser) are redirected to the web app's `/pay/{token}` page. The web app address comes from the `WebApp:Url` setting (environment variable `WebApp__Url`).
+
 **Response `200`:**
 ```json
 {
@@ -326,7 +328,7 @@ Shared Blazor component used by both the web app and MAUI app.
 
 **Flow:**
 1. On load, calls `GET /pay/{token}` to fetch and display payment details (merchant name, amount, description, type).
-2. If the user is not signed in, a "Sign In" button redirects to `/signin?returnUrl=/pay/{token}`.
+2. If the user is not signed in, a "Sign In" button redirects to `/signin`; `AppState.ReturnRoute` brings the user back to the payment afterwards.
 3. If signed in, user enters their password and clicks "Confirm Payment", which calls `POST /pay/{token}`.
 4. On success, a success message is shown along with the `subscriptionId` if a subscription was created.
 
@@ -339,11 +341,11 @@ User-facing subscription manager.
 3. Active subscriptions show a "Cancel" button that calls `DELETE /user/subscriptions/{id}`.
 
 ### Deep Links (Promise.Native — MAUI)
-Payment links (`https://promiseapi.azurewebsites.net/pay/{token}`) will open the native app directly on Android and iOS:
+Payment links (`https://promiseapi.azurewebsites.net/pay/{token}`) open the native app directly on Android and iOS. Without the app (including Windows and macOS), the browser is redirected to the web app.
 
-- **Android:** Intent filter in `MainActivity.cs` with `AutoVerify = true`. Requires a Digital Asset Links file at `/.well-known/assetlinks.json` on the production domain to fully verify.
-- **iOS:** Associated domains entitlement (`applinks:promiseapi.azurewebsites.net`) + `apple-app-site-association` file on the domain. URL scheme `youcent://` is also registered for custom URL scheme fallback.
-- **App.xaml.cs:** `OnAppLinkRequestReceived(Uri uri)` parses the token from the path and stores it in `App.PendingPaymentToken`. The main Blazor page should check this property on load and navigate to `/pay/{token}` accordingly.
+- **Android:** Intent filter in `MainActivity.cs` with `AutoVerify = true`, verified by `/.well-known/assetlinks.json` (served by the API). Its SHA256 fingerprint must match the certificate that signs the installed app (with Google Play App Signing, the Play one).
+- **iOS:** Associated domains entitlement (`applinks:promiseapi.azurewebsites.net`), verified by `/.well-known/apple-app-site-association` (served by the API). The App ID needs the Associated Domains capability, and the provisioning profile must include it. The `youcent://` URL scheme is declared in `Info.plist` but not handled.
+- **Handling:** `AppLinkLifecycle` receives the link and passes it to `PaymentLinks`; `MainLayout` opens the payment page once the startup checks have run.
 
 ---
 
@@ -423,8 +425,7 @@ Result:
 | Callback/webhook delivery | `CallbackUrl` is stored but not actively called | Implement HTTP POST to `CallbackUrl` on payment events |
 | Pagination | Query endpoints return max 100 records | Add `offset`/`limit` parameters |
 | Admin UI for merchants | None | Future admin panel |
-| Android App Links verification | Intent filter in place | Must host `/.well-known/assetlinks.json` on prod domain |
-| iOS Universal Links | Entitlements in place | Must host `apple-app-site-association` on prod domain |
+| Windows / macOS deep links | Links open the web app | Add when desktop apps need it |
 
 ---
 

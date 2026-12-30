@@ -14,6 +14,12 @@ CREATE TABLE Currencies
     CONSTRAINT PK_Currencies_Id PRIMARY KEY (Id)
 );
 
+INSERT INTO Currencies (Id, Code, Number, Name) VALUES
+    (1, N'USD', N'840', N'US Dollar'),
+    (2, N'RUB', N'643', N'Russian Ruble'),
+    (3, N'NOK', N'578', N'Norwegian Krone'),
+    (4, N'CAD', N'124', N'Canadian Dollar');
+
 
 -- Languages definition
 
@@ -26,6 +32,11 @@ CREATE TABLE Languages
     NameNative nvarchar(100) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
     CONSTRAINT PK_Languages_Id PRIMARY KEY (Id)
 );
+
+INSERT INTO Languages (Id, NameEng, NameCode, NameNative) VALUES
+    (1, N'English', N'EN', N'English'),
+    (2, N'Russian', N'RU', N'Русский'),
+    (3, N'Norwegian', N'NO', N'Norsk');
 
 
 -- Users definition
@@ -106,6 +117,12 @@ CREATE TABLE Rates
     CONSTRAINT PK_Rates_CurrencyId PRIMARY KEY (CurrencyId),
     CONSTRAINT FK_Rates_CurrencyId_Currencies_Id FOREIGN KEY (CurrencyId) REFERENCES Currencies(Id) ON DELETE CASCADE ON UPDATE CASCADE
 );
+
+INSERT INTO Rates (CurrencyId, AmountFor100, UpdateDate) VALUES
+    (1, 1.0, '20260101'),
+    (2, 90.0, '20260101'),
+    (3, 10.0, '20260101'),
+    (4, 60.0, '20260101');
 
 
 -- UserSettings definition

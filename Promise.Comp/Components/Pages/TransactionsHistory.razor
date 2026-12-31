@@ -65,7 +65,7 @@
                         <th>ID</th>
                         <th>Username</th>
                         <th>Amount</th>
-                        <th>Date</th>
+                        <th>Date (UTC)</th>
                         <th>Memo</th>
                     </tr>
                 </thead>
@@ -95,7 +95,7 @@
                                         </span>
                                     </td>
                                 }
-                                <td>@transaction.Date</td>
+                                <td>@Promise.Common.UtcTimestamp.Format(transaction.Date)</td>
                                 <td style="width: 20vw;">@transaction.Memo</td>
                             </tr>
                         }
@@ -137,8 +137,7 @@ private List<SimpleUserTransaction> transactions = [];
 private int offset;
 private string? username;
 private int limit = 10;
-private DateTime from = DateTime.Now - TimeSpan.FromDays(5000);
-private DateTime to = DateTime.Now;
+private DateTime from = DateTime.UtcNow - TimeSpan.FromDays(5000);
 private string api => settings.ApiEndpoint;
 private bool isOldFirst = false;
 private string? errorMessage;
@@ -179,7 +178,7 @@ private bool showInUserCurrency = false;
                 Limit = limit,
                 Offset = offset,
                 From = from,
-                To = to,
+                To = DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc),
                 IsOldFirst = isOldFirst
             };
         try

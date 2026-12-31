@@ -2,6 +2,7 @@
 @using System.Text.Json
 @using System.Text
 @using System.Net.Http.Headers
+@using Promise.Common.Models
 @using Promise.Comp.Components.Shared
 @inject AppState appState
 @inject NavigationManager navigationManager
@@ -9,6 +10,22 @@
 
 <h1>Send Promises!</h1>
 <br>
+@if (ListingId is not null && listing is null)
+{
+    @if (string.IsNullOrEmpty(errorMessage))
+    {
+        <p>Loading item...</p>
+    }
+    else
+    {
+        <div class="alert alert-danger" role="alert">@errorMessage</div>
+        <a href="marketplace">Back to Marketplace</a>
+    }
+}
+else
+{
+@if (listing is null)
+{
 <p>Remember that 1 YCP is an equvalent of 0.01 USD (one cent). So, 1 USD dollar equvalent is 100 YCP.</p>
 <br>
 
@@ -22,6 +39,19 @@
     <label for="beneficiary">Beneficiary:</label>
     <input type="text" id="beneficiary" class="form-control" @bind="beneficiary" placeholder="Enter Username" />
 </div>
+}
+else
+{
+<div class="alert alert-info col-md-6 text-break">
+    <p class="mb-1">You are buying <strong>@listing.Title</strong></p>
+    <p class="mb-1">Amount: <MarketplacePrice Cents="@cents" /></p>
+    <p class="mb-1">Beneficiary: <strong>@beneficiary</strong></p>
+    <small>
+        The seller's information appears in My Purchases right after sending. You have
+        @AppPolicy.MarketplacePromiseBackHours hours to take your Promises back if something is wrong.
+    </small>
+</div>
+}
 <br>
 <div class="form-group col-md-6">
     <label for="memo">Memo:</label>
@@ -33,13 +63,16 @@
     <input type="password" id="password" class="form-control" @bind="password" placeholder="Enter your password for confirmation" />
 </div>
 <br>
-<button type="button" class="btn btn-primary" @onclick="SendPrommisesAsync">Send Promises</button>
+<button type="button" class="btn btn-primary" @onclick="SendPrommisesAsync" disabled="@isSending">
+    @(listing is null ? "Send Promises" : "Send Promises & Buy")
+</button>
 <br><br>
 @if (!string.IsNullOrEmpty(errorMessage))
 {
     <div class="alert alert-danger" role="alert">
     @errorMessage
 </div>
+}
 }
 
 
@@ -48,6 +81,13 @@
 
 @code {
 
+    // Set when the user came here to buy a marketplace item
+    [SupplyParameterFromQuery(Name = "listing")]
+    private long? ListingId { get; set; }
+
+    private long? loadedListingId;
+    private MarketplaceListingInfo? listing;
+    private bool isSending;
     private string? username;
     private long userId;
     private int cents;
@@ -68,6 +108,59 @@
         userId = appState.UserId;
     }
 
+    // The component is reused between normal sending and buying, so reset on change
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ListingId == loadedListingId || !appState.IsSignedIn)
+        {
+            return;
+        }
+        var id = loadedListingId = ListingId;
+        listing = null;
+        cents = 0;
+        beneficiary = memo = password = errorMessage = null;
+        if (id is null)
+        {
+            return;
+        }
+
+        var result = await MarketplaceClient.PostAsync<ApiResponseMarketplaceListing>(
+            api, appState, navigationManager, "listing", new MarketplaceListingRequest { ListingId = id.Value });
+        if (id != loadedListingId)
+        {
+            return;
+        }
+        if (result.Listing is { IsOwn: false } item && item.StatusId == MarketplaceListingStatus.Active)
+        {
+            listing = item;
+            cents = item.PriceCents;
+            beneficiary = item.SellerLogin;
+            memo = "Marketplace: " + item.Title;
+        }
+        else
+        {
+            errorMessage = result.Error ?? "You cannot buy this item.";
+        }
+    }
+
+    private async Task BuyAsync(long listingId)
+    {
+        isSending = true;
+        var result = await MarketplaceClient.PostAsync<ApiResponseMarketplaceResult>(
+            api, appState, navigationManager, "buy",
+            new MarketplaceBuyRequest { ListingId = listingId, ExpectedPriceCents = cents, Memo = memo },
+            password);
+        isSending = false;
+        if (result.Success)
+        {
+            navigationManager.NavigateTo("marketplace/purchases");
+        }
+        else
+        {
+            errorMessage = result.Error;
+        }
+    }
+
     private async Task SendPrommisesAsync()
     {
         errorMessage = null;
@@ -81,6 +174,11 @@
         {
             MainLogger.LogError("API URL is not set.");
             errorMessage = "Sorry, something went wrong. Please try again later.";
+            return;
+        }
+        if (listing is not null)
+        {
+            await BuyAsync(listing.Id);
             return;
         }
         var user = new User

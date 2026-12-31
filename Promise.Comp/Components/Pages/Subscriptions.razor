@@ -36,7 +36,7 @@ else
                     <th>Merchant</th>
                     <th>Amount</th>
                     <th>Interval</th>
-                    <th>Next Charge</th>
+                    <th>Next Charge (UTC)</th>
                     <th>Status</th>
                     <th></th>
                 </tr>
@@ -46,9 +46,9 @@ else
                 {
                     <tr>
                         <td>@sub.MerchantName</td>
-                        <td><AmountDisplay PromiseCents="@sub.AmountCents" /></td>
+                        <td><AmountDisplay Amount="@sub.AmountCents" /></td>
                         <td>Every @sub.IntervalDays days</td>
-                        <td>@sub.NextChargeDate.ToString("yyyy-MM-dd")</td>
+                        <td>@Promise.Common.UtcTimestamp.Format(sub.NextChargeDate)</td>
                         <td>@GetStatusName(sub.StatusId)</td>
                         <td>
                             @if (sub.StatusId == 1)

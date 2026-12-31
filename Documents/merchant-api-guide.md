@@ -12,6 +12,8 @@ The YouCent Promise Payment API lets you accept **YouCent Promise (YCP)** paymen
 
 **Base URL:** `https://promiseapi.azurewebsites.net`
 
+All timestamps are UTC. Send expiration timestamps with `Z` or an explicit UTC offset; offset-less timestamps are interpreted as UTC. Responses identify UTC timestamps with `Z`.
+
 ---
 
 ## Prerequisites

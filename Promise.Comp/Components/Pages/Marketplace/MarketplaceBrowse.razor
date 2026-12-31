@@ -1,0 +1,119 @@
+@page "/marketplace"
+@using Promise.Common.Models
+@using Promise.Comp.Components.Shared
+@inject AppState appState
+@inject NavigationManager navigationManager
+@inject ISettings settings
+
+<h1>Marketplace</h1>
+<MarketplaceTabs />
+<p>Products and services from other users, paid with YouCent Promises.</p>
+
+<div class="input-group col-md-8 mb-3">
+    <input type="search" class="form-control" placeholder="Search" maxlength="100" aria-label="Search items"
+           @bind="search" @bind:event="oninput" @onkeyup="SearchOnEnterAsync" />
+    <button type="button" class="btn btn-primary" @onclick="SearchAsync">Search</button>
+</div>
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger" role="alert">@errorMessage</div>
+}
+
+@if (isLoading)
+{
+    <p>Loading...</p>
+}
+else if (items.Count == 0 && string.IsNullOrEmpty(errorMessage))
+{
+    <p>Nothing here yet. <a href="marketplace/sell">Offer something!</a></p>
+}
+else
+{
+    <div class="row">
+        @foreach (var item in items)
+        {
+            <div class="col-xl-4 col-md-6 mb-3">
+                <div class="card h-100 shadow-sm">
+                    <div class="card-body d-flex flex-column text-break">
+                        <h5 class="card-title">@item.Title</h5>
+                        <h6 class="card-subtitle mb-2 text-muted">by @item.SellerLogin @(item.IsOwn ? "(you)" : "")</h6>
+                        <p class="card-text">@Shorten(item.Description)</p>
+                        <p class="mt-auto"><MarketplacePrice Cents="@item.PriceCents" /></p>
+                        <a class="btn btn-primary" href="@($"marketplace/item/{item.Id}")">View</a>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+    @if (offset > 0)
+    {
+        <button type="button" class="btn btn-primary me-2" @onclick="PreviousAsync">Previous Page</button>
+    }
+    @if (hasMore)
+    {
+        <button type="button" class="btn btn-primary" @onclick="NextAsync">Next Page</button>
+    }
+}
+
+@code {
+    private const int PageSize = 12;
+    private System.Collections.ObjectModel.Collection<MarketplaceListingInfo> items = [];
+    private string? search;
+    private string? errorMessage;
+    private int offset;
+    private bool hasMore;
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!appState.IsSignedIn)
+        {
+            navigationManager.NavigateTo("signin");
+            return;
+        }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        isLoading = true;
+        errorMessage = null;
+        var result = await MarketplaceClient.PostAsync<ApiResponseMarketplaceList<MarketplaceListingInfo>>(
+            settings.ApiEndpoint, appState, navigationManager, "browse",
+            new MarketplaceListRequest { Search = search, Offset = offset, Limit = PageSize });
+        items = result.Items ?? [];
+        hasMore = result.HasMore;
+        errorMessage = result.Success ? null : result.Error;
+        isLoading = false;
+    }
+
+    private async Task SearchAsync()
+    {
+        offset = 0;
+        await LoadAsync();
+    }
+
+    private async Task SearchOnEnterAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await SearchAsync();
+        }
+    }
+
+    private async Task PreviousAsync()
+    {
+        offset = Math.Max(0, offset - PageSize);
+        await LoadAsync();
+    }
+
+    private async Task NextAsync()
+    {
+        offset += PageSize;
+        await LoadAsync();
+    }
+
+    private static string Shorten(string? text) =>
+        text is null || text.Length <= 140 ? text ?? "" : text[..140] + "...";
+}

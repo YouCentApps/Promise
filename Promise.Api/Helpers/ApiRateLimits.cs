@@ -10,6 +10,7 @@ internal static class ApiRateLimits
     public const string Signin = "signin";
     public const string Recovery = "recovery";
     public const string Transfer = "transfer";
+    public const string Listing = "listing";
 
     public static void Configure(RateLimiterOptions options)
     {
@@ -18,6 +19,7 @@ internal static class ApiRateLimits
         options.AddPolicy(Signin, context => PerAddress(context, Signin, 30, TimeSpan.FromMinutes(10)));
         options.AddPolicy(Recovery, context => PerAddress(context, Recovery, 10, TimeSpan.FromMinutes(10)));
         options.AddPolicy(Transfer, context => PerAddress(context, Transfer, 60, TimeSpan.FromMinutes(1)));
+        options.AddPolicy(Listing, context => PerAddress(context, Listing, 30, TimeSpan.FromMinutes(10)));
         options.OnRejected = async (rejection, cancellationToken) =>
         {
             var response = rejection.HttpContext.Response;

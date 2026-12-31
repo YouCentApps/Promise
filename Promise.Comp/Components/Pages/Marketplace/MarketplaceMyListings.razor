@@ -1,0 +1,126 @@
+@page "/marketplace/mylistings"
+@using Promise.Common.Models
+@using Promise.Comp.Components.Shared
+@inject AppState appState
+@inject NavigationManager navigationManager
+@inject ISettings settings
+
+<h1>My Items</h1>
+<MarketplaceTabs />
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger" role="alert">@errorMessage</div>
+}
+
+@if (isLoading)
+{
+    <p>Loading...</p>
+}
+else if (items.Count == 0)
+{
+    <p>You have no items for sale. <a href="marketplace/sell">Add one!</a></p>
+}
+else
+{
+    @foreach (var item in items)
+    {
+        <div class="card col-lg-8 mb-3" @key="item.Id">
+            <div class="card-body text-break">
+                <h5 class="card-title">@item.Title <span class="badge bg-secondary">@StatusName(item.StatusId)</span></h5>
+                <p><MarketplacePrice Cents="@item.PriceCents" /></p>
+                @if (item.StatusId == MarketplaceListingStatus.Blocked)
+                {
+                    <p class="text-danger">Blocked by moderation. Please contact us.</p>
+                }
+                else if (removingId == item.Id)
+                {
+                    <span class="me-2">Remove this item for good?</span>
+                    <button type="button" class="btn btn-sm btn-danger me-2" disabled="@isBusy"
+                            @onclick="() => SetStatusAsync(item.Id, MarketplaceListingStatus.Removed)">Yes, remove</button>
+                    <button type="button" class="btn btn-sm btn-secondary" @onclick="() => removingId = null">No</button>
+                }
+                else
+                {
+                    <a class="btn btn-sm btn-primary me-2" href="@($"marketplace/edit/{item.Id}")">Edit</a>
+                    @if (item.StatusId == MarketplaceListingStatus.Active)
+                    {
+                        <button type="button" class="btn btn-sm btn-secondary me-2" disabled="@isBusy"
+                                @onclick="() => SetStatusAsync(item.Id, MarketplaceListingStatus.Hidden)">Hide</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn btn-sm btn-secondary me-2" disabled="@isBusy"
+                                @onclick="() => SetStatusAsync(item.Id, MarketplaceListingStatus.Active)">Put on sale</button>
+                    }
+                    <button type="button" class="btn btn-sm btn-danger" @onclick="() => removingId = item.Id">Remove</button>
+                }
+            </div>
+        </div>
+    }
+    @if (offset > 0)
+    {
+        <button type="button" class="btn btn-primary me-2" @onclick="() => LoadAsync(offset - PageSize)">Previous Page</button>
+    }
+    @if (hasMore)
+    {
+        <button type="button" class="btn btn-primary" @onclick="() => LoadAsync(offset + PageSize)">Next Page</button>
+    }
+}
+
+@code {
+    private const int PageSize = 20;
+    private System.Collections.ObjectModel.Collection<MarketplaceListingInfo> items = [];
+    private string? errorMessage;
+    private long? removingId;
+    private int offset;
+    private bool hasMore;
+    private bool isLoading = true;
+    private bool isBusy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!appState.IsSignedIn)
+        {
+            navigationManager.NavigateTo("signin");
+            return;
+        }
+        await LoadAsync(0);
+    }
+
+    private async Task LoadAsync(int newOffset)
+    {
+        offset = Math.Max(0, newOffset);
+        var result = await MarketplaceClient.PostAsync<ApiResponseMarketplaceList<MarketplaceListingInfo>>(
+            settings.ApiEndpoint, appState, navigationManager, "my-listings",
+            new MarketplaceListRequest { Offset = offset, Limit = PageSize });
+        items = result.Items ?? [];
+        hasMore = result.HasMore;
+        errorMessage = result.Success ? null : result.Error;
+        isLoading = false;
+    }
+
+    private async Task SetStatusAsync(long id, byte statusId)
+    {
+        isBusy = true;
+        var result = await MarketplaceClient.PostAsync<ApiResponseMarketplaceResult>(
+            settings.ApiEndpoint, appState, navigationManager, "listing/status",
+            new MarketplaceListingStatusRequest { ListingId = id, StatusId = statusId });
+        removingId = null;
+        await LoadAsync(offset);
+        if (!result.Success)
+        {
+            errorMessage = result.Error;
+        }
+        isBusy = false;
+    }
+
+    private static string StatusName(byte statusId) => statusId switch
+    {
+        MarketplaceListingStatus.Active => "On sale",
+        MarketplaceListingStatus.Hidden => "Hidden",
+        MarketplaceListingStatus.Blocked => "Blocked",
+        MarketplaceListingStatus.Sold => "Sold",
+        _ => "Unknown"
+    };
+}

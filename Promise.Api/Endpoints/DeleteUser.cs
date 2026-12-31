@@ -51,6 +51,28 @@ internal static class DeleteUser
                 return Results.Json(new { success = false, error = "Wrong password" });
             }
 
+            // A seller must not disappear while a buyer can still take the promises back
+            var promiseBackStart = DateTime.UtcNow.AddHours(-AppPolicy.MarketplacePromiseBackHours);
+            if (db.MarketplacePurchases.Any(p => p.SellerId == dbUser.Id && p.StatusId == MarketplacePurchaseStatus.Paid && p.PurchaseDate >= promiseBackStart))
+            {
+                context.Response.StatusCode = StatusCodes.Status409Conflict;
+                return Results.Json(new { success = false, error = "You have marketplace sales still within the Promises Back period. Please try again later." });
+            }
+
+            // Listings with purchases are kept for history, without the private delivery info
+            foreach (var listing in db.MarketplaceListings.Where(l => l.SellerId == dbUser.Id).ToList())
+            {
+                if (db.MarketplacePurchases.Any(p => p.ListingId == listing.Id))
+                {
+                    listing.StatusId = MarketplaceListingStatus.Removed;
+                    listing.DeliveryInfo = "";
+                }
+                else
+                {
+                    db.MarketplaceListings.Remove(listing);
+                }
+            }
+
             // Delete records from UserSettings table
             var userSettings = db.UserSettings.Where(us => us.UserId == dbUser.Id);
             db.UserSettings.RemoveRange(userSettings);

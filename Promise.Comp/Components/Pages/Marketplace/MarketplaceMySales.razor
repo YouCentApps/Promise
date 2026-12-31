@@ -1,0 +1,10 @@
+@page "/marketplace/sales"
+@using Promise.Comp.Components.Shared
+
+<h1>My Sales</h1>
+<MarketplaceTabs />
+<p>
+    Buyers can take their Promises back within @AppPolicy.MarketplacePromiseBackHours hours. If you think that was
+    unfair, please <a href="mailto:arkfen@youcent.app">contact us</a> and mention the purchase number.
+</p>
+<MarketplacePurchaseList IsSales="true" />

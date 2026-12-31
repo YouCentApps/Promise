@@ -1,0 +1,81 @@
+@page "/marketplace/item/{Id:long}"
+@using Promise.Common.Models
+@using Promise.Comp.Components.Shared
+@inject AppState appState
+@inject NavigationManager navigationManager
+@inject ISettings settings
+
+<h1>Marketplace</h1>
+<MarketplaceTabs />
+
+@if (isLoading)
+{
+    <p>Loading...</p>
+}
+else if (item is null)
+{
+    <div class="alert alert-danger" role="alert">@errorMessage</div>
+}
+else
+{
+    <div class="card col-lg-8 shadow-sm">
+        <div class="card-body text-break">
+            <h3 class="card-title">@item.Title</h3>
+            <h6 class="card-subtitle mb-3 text-muted">by @item.SellerLogin</h6>
+            <p class="card-text" style="white-space: pre-wrap;">@item.Description</p>
+            @if (SafeLink is not null)
+            {
+                <p>
+                    <a href="@SafeLink" target="_blank" rel="noopener noreferrer nofollow">@SafeLink</a>
+                    <br />
+                    <small class="text-muted">External link added by the seller. Open with care.</small>
+                </p>
+            }
+            <p class="fs-5"><MarketplacePrice Cents="@item.PriceCents" /></p>
+
+            @if (item.IsOwn)
+            {
+                <a class="btn btn-secondary" href="@($"marketplace/edit/{item.Id}")">Edit your item</a>
+            }
+            else
+            {
+                <a class="btn btn-primary btn-lg" href="@($"sendpromises?listing={item.Id}")">Buy with Promises</a>
+                <p class="mt-2 mb-0">
+                    <small class="text-muted">
+                        The seller's information is released to you right after you send the Promises.
+                        You have @AppPolicy.MarketplacePromiseBackHours hours to take your Promises back
+                        if you don't get what was offered.
+                    </small>
+                </p>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public long Id { get; set; }
+
+    private MarketplaceListingInfo? item;
+    private string? errorMessage;
+    private bool isLoading = true;
+
+    private string? SafeLink => item?.LinkUrl is { IsAbsoluteUri: true } url
+        && (url.Scheme == Uri.UriSchemeHttps || url.Scheme == Uri.UriSchemeHttp) ? url.AbsoluteUri : null;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!appState.IsSignedIn)
+        {
+            navigationManager.NavigateTo("signin");
+            return;
+        }
+        isLoading = true;
+        var result = await MarketplaceClient.PostAsync<ApiResponseMarketplaceListing>(
+            settings.ApiEndpoint, appState, navigationManager, "listing",
+            new MarketplaceListingRequest { ListingId = Id });
+        item = result.Listing;
+        errorMessage = result.Error;
+        isLoading = false;
+    }
+}

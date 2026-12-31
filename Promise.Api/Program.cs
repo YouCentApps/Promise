@@ -410,5 +410,8 @@ app.MapDelete("/user/subscriptions/{subscriptionId}", async (HttpContext context
 .WithDescription("Cancels an active subscription. Requires authentication.");
 //.AddOpenApiOperationTransformer(CreateRequestBodyDescriptionTransformer("User credentials"));
 
+// ===== MARKETPLACE ENDPOINTS (user-to-user, not the Merchant API) =====
+app.MapMarketplace(jwtSecret);
+
 // RUN!
 app.Run();

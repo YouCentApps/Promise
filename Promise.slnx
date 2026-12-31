@@ -9,6 +9,7 @@
   </Folder>
   <Folder Name="/Documents/">
     <File Path="Documents/db.sql" />
+    <File Path="Documents/marketplace-guide.md" />
     <File Path="Documents/merchant-api-guide.md" />
     <File Path="Documents/merchant-system-internal.md" />
   </Folder>

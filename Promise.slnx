@@ -9,9 +9,9 @@
   </Folder>
   <Folder Name="/Documents/">
     <File Path="Documents/db.sql" />
+    <File Path="Documents/marketplace-guide.md" />
     <File Path="Documents/merchant-api-guide.md" />
     <File Path="Documents/merchant-system-internal.md" />
-    <File Path="Documents/readme.md" />
   </Folder>
   <Project Path="Promise.Api/Promise.Api.csproj" />
   <Project Path="Promise.Common/Promise.Common.csproj" />

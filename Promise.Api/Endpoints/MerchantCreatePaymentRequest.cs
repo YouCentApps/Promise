@@ -26,6 +26,9 @@ internal static class MerchantCreatePaymentRequest
                 return Results.Json(new { success = false, error = "Subscription requires IntervalDays between 1 and 36500." });
             }
 
+            request.ExpiresDate = request.ExpiresDate is { } expires ? UtcTimestamp.Normalize(expires) : null;
+            request.SubscriptionExpiresDate = request.SubscriptionExpiresDate is { } subscriptionExpires ? UtcTimestamp.Normalize(subscriptionExpires) : null;
+
             if (request.Description?.Length > 247 || request.CallbackUrl?.OriginalString.Length > 512 ||
                 request.ExpiresDate <= DateTime.UtcNow || request.SubscriptionExpiresDate <= DateTime.UtcNow ||
                 (request.TypeId == TypeOneTime && (request.IntervalDays is not null || request.SubscriptionExpiresDate is not null)))

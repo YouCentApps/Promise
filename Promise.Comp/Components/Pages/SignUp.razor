@@ -10,34 +10,28 @@
 @inject ISessionStorage sessionStorage
 @inject AppState appState
 
-<h1>Sign Up</h1>
-<br>
-<div class="container">
-    <div class="form-group col-md-6">
-        <label for="username">Username:</label>
-        <input type="text" id="username" class="form-control" @bind="username" />
+<section class="auth-layout">
+    <div class="auth-intro">
+        <span class="eyebrow">WELCOME TO YOUCENT</span>
+        <h1>Make good things happen<span class="accent-dot">.</span></h1>
+        <p>Join a community built on the things we can do for each other.</p>
+        <div class="auth-art" aria-hidden="true"><span>you</span><span>+</span><span>community</span></div>
     </div>
-    <br>
-    <div class="form-group col-md-6">
-        <label for="password">Password:</label>
-        <input type="password" id="password" class="form-control" @bind="password" />
+    <div class="auth-card">
+        <span class="eyebrow">GET STARTED</span>
+        <h2>Create your account</h2>
+        <p class="muted-copy">Your first step into YouCent Promise.</p>
+        <div class="auth-field"><label for="username">Username</label><input type="text" id="username" class="form-control" autocomplete="username" @bind="username" /></div>
+        <div class="auth-field"><label for="password">Password</label><input type="password" id="password" class="form-control" autocomplete="new-password" @bind="password" /></div>
+        <div class="auth-field"><label for="confirmPassword">Confirm password</label><input type="password" id="confirmPassword" class="form-control" autocomplete="new-password" @bind="confirmPassword" /></div>
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-danger" role="alert">@errorMessage</div>
+        }
+        <button type="button" class="btn btn-primary auth-submit" @onclick="HandleSignUpAsync">Sign up <span aria-hidden="true">↗</span></button>
+        <div class="auth-links"><span>Already have an account? <a href="/signin">Sign in</a></span></div>
     </div>
-    <br>
-    <div class="form-group col-md-6">
-        <label for="confirmPassword">Confirm Password:</label>
-        <input type="password" id="confirmPassword" class="form-control" @bind="confirmPassword" />
-    </div>
-    <br>
-    <button class="btn btn-primary" @onclick="HandleSignUpAsync">Sign Up</button>
-    
-    @if (!string.IsNullOrEmpty(errorMessage))
-    {
-        <br><br>
-        <div class="alert alert-danger" role="alert">
-            @errorMessage
-        </div>
-    }
-</div>
+</section>
 
 @code {
     private string? username;

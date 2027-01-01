@@ -46,7 +46,7 @@ internal static class SignUp
                 Login = user.Login,
                 Password = Security.GetPasswordHash(user.Password, salt),
                 Salt = salt,
-                CreationDate = DateTime.Now
+                CreationDate = DateTime.UtcNow
             };
             db.Users.Add(newUser);
             var records = await db.SaveChangesAsync().ConfigureAwait(false);

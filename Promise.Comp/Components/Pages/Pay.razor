@@ -15,7 +15,7 @@
 {
     <p>Loading payment details...</p>
 }
-else if (!string.IsNullOrEmpty(errorMessage))
+else if (paymentInfo is not { Success: true })
 {
     <div class="alert alert-danger" role="alert">@errorMessage</div>
 }
@@ -27,8 +27,12 @@ else if (paymentCompleted)
         <p>A subscription has been created (ID: @subscriptionId).</p>
     }
 }
-else if (paymentInfo is not null)
+else
 {
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger" role="alert">@errorMessage</div>
+    }
     <div class="card col-md-6">
         <div class="card-body">
             <h5 class="card-title">@paymentInfo.MerchantName</h5>
@@ -70,11 +74,26 @@ else if (paymentInfo is not null)
     private bool isProcessing;
     private bool paymentCompleted;
     private long? subscriptionId;
+    private string? loadedToken;
     private string api => settings.ApiEndpoint;
 
-    protected override async Task OnInitializedAsync()
+    // A new deep link reuses this component, so reload whenever the token changes
+    protected override async Task OnParametersSetAsync()
     {
-        if (string.IsNullOrEmpty(Token))
+        if (Token is not null && Token == loadedToken)
+        {
+            return;
+        }
+        var token = loadedToken = Token;
+        paymentInfo = null;
+        password = null;
+        errorMessage = null;
+        isLoading = true;
+        isProcessing = false;
+        paymentCompleted = false;
+        subscriptionId = null;
+
+        if (string.IsNullOrEmpty(token))
         {
             errorMessage = "Invalid payment link.";
             isLoading = false;
@@ -83,24 +102,45 @@ else if (paymentInfo is not null)
         try
         {
             using var httpClient = new HttpClient();
-            var response = await httpClient.GetAsync($"{api}/pay/{Token}");
-            paymentInfo = await response.Content.ReadFromJsonAsync<ApiResponsePaymentRequestInfo>();
-            if (paymentInfo is null || !paymentInfo.Success)
+            var response = await httpClient.GetAsync($"{api}/pay/{token}");
+            var info = await response.Content.ReadFromJsonAsync<ApiResponsePaymentRequestInfo>();
+            if (token != loadedToken)
             {
-                errorMessage = paymentInfo?.Error ?? "Payment request not found or no longer valid.";
+                return;
+            }
+            paymentInfo = info;
+            if (info is null || !info.Success)
+            {
+                errorMessage = info?.Error ?? "Payment request not found or no longer valid.";
             }
         }
         catch (Exception ex)
         {
             MainLogger.LogError("Error loading payment info: " + ex);
+            if (token != loadedToken)
+            {
+                return;
+            }
             errorMessage = "Failed to load payment details.";
         }
         isLoading = false;
     }
 
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (appState.IsSignedIn)
+        {
+            appState.ReturnRoute = null;
+        }
+    }
+
     private void RedirectToSignIn()
     {
-        navigationManager.NavigateTo($"signin?returnUrl=/pay/{Token}");
+        if (PaymentLinks.TryGetRoute($"/pay/{Token}", out var route))
+        {
+            appState.ReturnRoute = route;
+        }
+        navigationManager.NavigateTo("signin");
     }
 
     private async Task ConfirmPaymentAsync()
@@ -113,22 +153,27 @@ else if (paymentInfo is not null)
         }
 
         isProcessing = true;
+        var token = Token;
         try
         {
             var payRequest = new PayByTokenRequest
             {
                 User = new User { Login = appState.Username, Password = password, Id = appState.UserId },
-                Token = Token
+                Token = token
             };
 
             var json = JsonSerializer.Serialize(payRequest);
-            var request = new HttpRequestMessage(HttpMethod.Post, $"{api}/pay/{Token}");
+            var request = new HttpRequestMessage(HttpMethod.Post, $"{api}/pay/{token}");
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", appState.Token);
             request.Content = new StringContent(json, Encoding.UTF8, "application/json");
 
             using var httpClient = new HttpClient();
             var response = await httpClient.SendAsync(request);
             var result = await response.Content.ReadFromJsonAsync<ApiResponsePaymentResult>();
+            if (token != loadedToken)
+            {
+                return;
+            }
 
             if (response.IsSuccessStatusCode && result is not null && result.Success)
             {

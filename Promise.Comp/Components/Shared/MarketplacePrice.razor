@@ -1,0 +1,12 @@
+@inject AppState appState
+
+<strong>@Cents.ToString("N0") YCP</strong>
+@if (appState.UserCurrencyRate.HasValue && !string.IsNullOrEmpty(appState.UserCurrencyCode))
+{
+    <span class="text-muted">(&asymp; <AmountDisplay Amount="@Cents" UseCurrency="true" />)</span>
+}
+
+@code {
+    [Parameter]
+    public int Cents { get; set; }
+}

@@ -8,137 +8,51 @@
 @inject NavigationManager navigationManager
 @inject ISettings settings
 
-<h1>Transactions History</h1>
-<br>
-
-
-<div class="container">
-    <div class="row">
-        <div class="col-md-6">
-            <div class="d-flex">
-                @if (offset > 0)
-                {
-                    <button class="btn btn-primary" @onclick="GoBack">Previous Page</button>
-                }
-                &nbsp;&nbsp;
-                @if (transactions.Count == limit)
-                {
-                    <button class="btn btn-primary" @onclick="GoForward">Next Page</button>
-                }
-            </div>
-        </div>
-        <br><br>
-        <div class="col-md-6">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
-                    <button class="btn btn-primary" @onclick="SortByDateAsc">Show Old First</button>
-                    &nbsp;&nbsp;
-                    <button class="btn btn-primary" @onclick="SortByDateDesc">Show New First</button>
-                </div>
-                @if (!string.IsNullOrEmpty(appState.UserCurrencyCode))
-                {
-                    <div class="form-check form-switch ms-3">
-                        <input class="form-check-input" type="checkbox" id="currencyToggleTransactions" @bind="showInUserCurrency">
-                        <label class="form-check-label" for="currencyToggleTransactions">
-                            <small>@appState.UserCurrencyCode</small>
-                        </label>
-                        @if (showInUserCurrency)
-                        {
-                            <span class="ms-1" data-bs-toggle="tooltip" data-bs-placement="top" title="Approximate values. All transactions are processed in YouCent Promises (YCP).">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-info-circle text-muted" viewBox="0 0 16 16">
-                                    <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z"/>
-                                    <path d="M8.93 6.588l-2.29.287-.082.38.45.083c.294.07.352.176.288.469l-.738 3.468c-.194.897.105 1.319.808 1.319.545 0 1.178-.252 1.465-.598l.088-.416c-.2.176-.492.246-.686.246-.275 0-.375-.193-.304-.533L8.93 6.588zM9 4.5a1 1 0 1 1-2 0 1 1 0 0 1 2 0z"/>
-                                </svg>
-                            </span>
-                        }
-                    </div>
-                }
-            </div>
-        </div>
-        <br><br>
+<div class="page-heading"><span class="eyebrow">YOUR ACTIVITY</span><h1>Transaction history<span class="accent-dot">.</span></h1><p>Your Promises, all in one place. Times are UTC.</p></div>
+<div class="history-toolbar">
+    <div class="history-sort" aria-label="Sort transactions">
+        <button class="btn @(isOldFirst ? "btn-secondary" : "btn-primary")" aria-pressed="@(!isOldFirst)" disabled="@isLoading" @onclick="SortByDateDesc">Newest first</button>
+        <button class="btn @(isOldFirst ? "btn-primary" : "btn-secondary")" aria-pressed="@isOldFirst" disabled="@isLoading" @onclick="SortByDateAsc">Oldest first</button>
     </div>
-    <div class="row">
-        <div class="col-md-12">
-            <table class="table table-striped">
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Username</th>
-                        <th>Amount</th>
-                        <th>Date</th>
-                        <th>Memo</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var transaction in transactions)
-                    {
-                        @if (transaction is not null && transaction.ReceiverLogin is not null && username is not null)
-                        {
-                            <tr>
-                                <td>@transaction.Id</td>
-                                @if (@transaction.ReceiverLogin.ToLower() == username.ToLower())
-
-                                {
-                                    <td>@transaction.SenderLogin</td>
-                                    <td>
-                                        <span class="text-success">
-                                            +<AmountDisplay Amount="@transaction.Cents" UseCurrency="@showInUserCurrency" />
-                                        </span>
-                                    </td>
-                                }
-                                else
-                                {
-                                    <td>@transaction.ReceiverLogin</td>
-                                    <td>
-                                        <span class="text-danger">
-                                            -<AmountDisplay Amount="@transaction.Cents" UseCurrency="@showInUserCurrency" />
-                                        </span>
-                                    </td>
-                                }
-                                <td>@transaction.Date</td>
-                                <td style="width: 20vw;">@transaction.Memo</td>
-                            </tr>
-                        }
-                    }
-                </tbody>
-            </table>
+    @if (!string.IsNullOrEmpty(appState.UserCurrencyCode))
+    {
+        <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" id="currencyToggleTransactions" @bind="showInUserCurrency" />
+            <label class="form-check-label" for="currencyToggleTransactions">Show approximate @appState.UserCurrencyCode</label>
         </div>
-    </div>
-    <div class="row">
-        <div class="col-md-6">
-            <div class="d-flex">
-                @if (offset > 0)
-                {
-                    <button class="btn btn-primary" @onclick="GoBack">Previous Page</button>
-                }
-                &nbsp;&nbsp;
-                @if (transactions.Count == limit)
-                {
-                    <button class="btn btn-primary" @onclick="GoForward">Next Page</button>
-                }
-            </div>
-        </div>
-    </div>
-
+    }
 </div>
-
 @if (!string.IsNullOrEmpty(errorMessage))
 {
-    <br>
-
-    <br>
-    <div class="alert alert-danger" role="alert">
-    @errorMessage
-</div>
+    <div class="alert @(errorMessage == "No transactions found." ? "alert-info" : "alert-danger")" role="status">@errorMessage</div>
 }
+@if (isLoading) { <p role="status">Loading transactions…</p> }
+<div class="history-list" hidden="@isLoading">
+    @foreach (var transaction in transactions)
+    {
+        var received = string.Equals(transaction.ReceiverLogin, username, StringComparison.OrdinalIgnoreCase);
+        <article class="surface-card history-item">
+            <div><span class="eyebrow">@(received ? "RECEIVED FROM" : "SENT TO")</span><strong>@(received ? transaction.SenderLogin : transaction.ReceiverLogin)</strong><small>Transaction #@transaction.Id</small></div>
+            <div class="history-amount @(received ? "history-received" : "history-sent")">@(received ? "+" : "−")<AmountDisplay Amount="@transaction.Cents" UseCurrency="@showInUserCurrency" /></div>
+            <div><span class="eyebrow">DATE (UTC)</span><span>@Promise.Common.UtcTimestamp.Format(transaction.Date)</span></div>
+            <div class="history-memo"><span class="eyebrow">MEMO</span><span>@(string.IsNullOrWhiteSpace(transaction.Memo) ? "—" : transaction.Memo)</span></div>
+        </article>
+    }
+</div>
+<nav class="history-pagination" aria-label="Transaction pages">
+    <button class="btn btn-secondary" disabled="@(isLoading || offset == 0)" @onclick="GoBack">← Previous</button>
+    <span>Page @(offset / limit + 1)</span>
+    <button class="btn btn-secondary" disabled="@(isLoading || !hasMore)" @onclick="GoForward">Next →</button>
+</nav>
 
 @code {
 private List<SimpleUserTransaction> transactions = [];
 private int offset;
 private string? username;
 private int limit = 10;
-private DateTime from = DateTime.Now - TimeSpan.FromDays(5000);
-private DateTime to = DateTime.Now;
+private bool hasMore;
+private bool isLoading;
+private DateTime from = DateTime.UtcNow - TimeSpan.FromDays(5000);
 private string api => settings.ApiEndpoint;
 private bool isOldFirst = false;
 private string? errorMessage;
@@ -150,6 +64,7 @@ private bool showInUserCurrency = false;
         if (!appState.IsSignedIn)
         {
             navigationManager.NavigateTo("signin");
+            return;
         }
         username = appState.Username;
 
@@ -161,14 +76,12 @@ private bool showInUserCurrency = false;
         }
 
         transactions = await FetchTransactions();
-        if (transactions.Count == 0)
-        {
-            errorMessage = "No transactions found.";
-        }
     }
 
     private async Task<List<SimpleUserTransaction>> FetchTransactions()
     {
+        isLoading = true;
+        errorMessage = null;
         List<SimpleUserTransaction> transactions = [];
         var transactionsHistoryInfo = new TransactionsHistoryInfo
             {
@@ -176,10 +89,10 @@ private bool showInUserCurrency = false;
                 {
                     Login = username
                 },
-                Limit = limit,
+                Limit = limit + 1,
                 Offset = offset,
                 From = from,
-                To = to,
+                To = DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc),
                 IsOldFirst = isOldFirst
             };
         try
@@ -197,7 +110,9 @@ private bool showInUserCurrency = false;
             {
                 if (responseObject is not null && responseObject.Success && responseObject.Transactions is not null)
                 {
-                    transactions = [.. responseObject.Transactions];
+                    hasMore = responseObject.Transactions.Count > limit;
+                    transactions = [.. responseObject.Transactions.Take(limit)];
+                    errorMessage = transactions.Count == 0 ? "No transactions found." : null;
                     return transactions;
                 }
                 else
@@ -211,12 +126,25 @@ private bool showInUserCurrency = false;
                 response.StatusCode);
             }
         }
-        catch (Exception ex)
+        catch (HttpRequestException ex)
         {
-            MainLogger.LogError($"An error occurred while getting transactions history. Username: {username}. Exception: " +
-            ex.Message);
+            MainLogger.LogError("Network error loading transaction history: " + ex.Message);
+        }
+        catch (TaskCanceledException ex)
+        {
+            MainLogger.LogError("Transaction history request timed out: " + ex.Message);
+        }
+        catch (JsonException ex)
+        {
+            MainLogger.LogError("Invalid transaction history response: " + ex.Message);
+        }
+        finally
+        {
+            isLoading = false;
         }
 
+        hasMore = false;
+        errorMessage = "Could not load transactions. Please try again.";
         return transactions;
     }
 

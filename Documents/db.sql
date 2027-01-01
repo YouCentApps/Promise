@@ -14,6 +14,12 @@ CREATE TABLE Currencies
     CONSTRAINT PK_Currencies_Id PRIMARY KEY (Id)
 );
 
+INSERT INTO Currencies (Id, Code, Number, Name) VALUES
+    (1, N'USD', N'840', N'US Dollar'),
+    (2, N'RUB', N'643', N'Russian Ruble'),
+    (3, N'NOK', N'578', N'Norwegian Krone'),
+    (4, N'CAD', N'124', N'Canadian Dollar');
+
 
 -- Languages definition
 
@@ -27,6 +33,11 @@ CREATE TABLE Languages
     CONSTRAINT PK_Languages_Id PRIMARY KEY (Id)
 );
 
+INSERT INTO Languages (Id, NameEng, NameCode, NameNative) VALUES
+    (1, N'English', N'EN', N'English'),
+    (2, N'Russian', N'RU', N'Русский'),
+    (3, N'Norwegian', N'NO', N'Norsk');
+
 
 -- Users definition
 
@@ -37,7 +48,7 @@ CREATE TABLE Users
     [Login] nvarchar(50) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
     Password nchar(64) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
     Salt nvarchar(32) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
-    CreationDate datetime DEFAULT getdate() NOT NULL,
+    CreationDate datetime DEFAULT getutcdate() NOT NULL,
     CONSTRAINT PK_Users_Id PRIMARY KEY (Id),
     CONSTRAINT UK_Users_Login UNIQUE ([Login])
 );
@@ -52,19 +63,6 @@ CREATE TABLE Balances
     Cents bigint NOT NULL,
     CONSTRAINT PK_Balances_UserId PRIMARY KEY (UserId),
     CONSTRAINT FK_Balances_UserId_Users_Id FOREIGN KEY (UserId) REFERENCES Users(Id)
-);
-
-
--- OneTimePasswords definition
-
-
-CREATE TABLE OneTimePasswords
-(
-    UserId bigint NOT NULL,
-    Value nvarchar(256) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
-    Expiration datetime2 NOT NULL,
-    CONSTRAINT PK_OneTimePasswords_UserId PRIMARY KEY (UserId),
-    CONSTRAINT FK_OneTimePasswords_UserId_Users_Id FOREIGN KEY (UserId) REFERENCES Users(Id)
 );
 
 
@@ -119,6 +117,12 @@ CREATE TABLE Rates
     CONSTRAINT PK_Rates_CurrencyId PRIMARY KEY (CurrencyId),
     CONSTRAINT FK_Rates_CurrencyId_Currencies_Id FOREIGN KEY (CurrencyId) REFERENCES Currencies(Id) ON DELETE CASCADE ON UPDATE CASCADE
 );
+
+INSERT INTO Rates (CurrencyId, AmountFor100, UpdateDate) VALUES
+    (1, 1.0, '20260101'),
+    (2, 90.0, '20260101'),
+    (3, 10.0, '20260101'),
+    (4, 1.4, '20260101');
 
 
 -- UserSettings definition
@@ -234,7 +238,7 @@ CREATE TABLE Merchants
     ApiSecretHash nchar(64) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
     Salt nvarchar(32) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
     IsActive bit NOT NULL,
-    CreatedDate datetime DEFAULT getdate() NOT NULL,
+    CreatedDate datetime DEFAULT getutcdate() NOT NULL,
     CONSTRAINT PK_Merchants_UserId PRIMARY KEY (UserId),
     CONSTRAINT FK_Merchants_UserId_Users_Id FOREIGN KEY (UserId) REFERENCES Users(Id),
     CONSTRAINT UK_Merchants_ApiKey UNIQUE (ApiKey)
@@ -322,3 +326,120 @@ CREATE NONCLUSTERED INDEX IX_MerchantTransactions_SubscriptionId ON MerchantTran
 
 
 
+
+
+-- ===================================================================================
+-- MARKETPLACE: user-to-user one-time sales inside the app (separate from Merchant API)
+-- This section is safe to run on its own, and more than once, on an existing database.
+-- ===================================================================================
+
+    CREATE TABLE MarketplaceListingStatuses
+    (
+        Id tinyint NOT NULL,
+        Name nvarchar(20) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
+        CONSTRAINT PK_MarketplaceListingStatuses_Id PRIMARY KEY (Id)
+    );
+
+    INSERT INTO MarketplaceListingStatuses (Id, Name)
+    VALUES (1, N'Active'), (2, N'Hidden'), (3, N'Removed'), (4, N'Blocked'), (5, N'Sold');
+
+
+    CREATE TABLE MarketplacePurchaseStatuses
+    (
+        Id tinyint NOT NULL,
+        Name nvarchar(20) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
+        CONSTRAINT PK_MarketplacePurchaseStatuses_Id PRIMARY KEY (Id)
+    );
+
+    INSERT INTO MarketplacePurchaseStatuses (Id, Name) VALUES (1, N'Paid'), (2, N'PromisesBack');
+
+
+-- MarketplaceListings: products and services offered by users
+
+    CREATE TABLE MarketplaceListings
+    (
+        Id bigint IDENTITY(1,1) NOT NULL,
+        SellerId bigint NOT NULL,
+        Title nvarchar(100) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
+        Description nvarchar(2000) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
+        LinkUrl nvarchar(512) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+        PriceCents int NOT NULL,
+        DeliveryInfo nvarchar(2000) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
+        IsSingleSale bit NOT NULL,
+        StatusId tinyint NOT NULL,
+        CreatedDate datetime DEFAULT getutcdate() NOT NULL,
+        UpdatedDate datetime NULL,
+        CONSTRAINT PK_MarketplaceListings_Id PRIMARY KEY (Id),
+        CONSTRAINT FK_MarketplaceListings_SellerId_Users_Id FOREIGN KEY (SellerId) REFERENCES Users(Id),
+        CONSTRAINT FK_MarketplaceListings_StatusId_MarketplaceListingStatuses_Id FOREIGN KEY (StatusId) REFERENCES MarketplaceListingStatuses(Id),
+        CONSTRAINT CK_MarketplaceListings_PriceCents CHECK (PriceCents > 0)
+    );
+
+    CREATE NONCLUSTERED INDEX IX_MarketplaceListings_SellerId ON MarketplaceListings (SellerId ASC);
+    CREATE NONCLUSTERED INDEX IX_MarketplaceListings_StatusId ON MarketplaceListings (StatusId ASC, Id DESC);
+
+
+-- MarketplacePurchases: links a promise transfer to a listing, buyer and seller
+
+    CREATE TABLE MarketplacePurchases
+    (
+        Id bigint IDENTITY(1,1) NOT NULL,
+        ListingId bigint NOT NULL,
+        BuyerId bigint NOT NULL,
+        SellerId bigint NOT NULL,
+        PriceCents int NOT NULL,
+        Title nvarchar(100) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
+        DeliveryInfo nvarchar(2000) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
+        PromiseTransactionId bigint NOT NULL,
+        PurchaseDate datetime DEFAULT getutcdate() NOT NULL,
+        StatusId tinyint NOT NULL,
+        PromiseBackDate datetime NULL,
+        PromiseBackTransactionId bigint NULL,
+        PromiseBackReason nvarchar(500) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+        CONSTRAINT PK_MarketplacePurchases_Id PRIMARY KEY (Id),
+        CONSTRAINT FK_MarketplacePurchases_ListingId_MarketplaceListings_Id FOREIGN KEY (ListingId) REFERENCES MarketplaceListings(Id),
+        CONSTRAINT FK_MarketplacePurchases_BuyerId_Users_Id FOREIGN KEY (BuyerId) REFERENCES Users(Id),
+        CONSTRAINT FK_MarketplacePurchases_SellerId_Users_Id FOREIGN KEY (SellerId) REFERENCES Users(Id),
+        CONSTRAINT FK_MarketplacePurchases_PromiseTransactionId_PromiseTransactions_Id FOREIGN KEY (PromiseTransactionId) REFERENCES PromiseTransactions(Id),
+        CONSTRAINT FK_MarketplacePurchases_PromiseBackTransactionId_PromiseTransactions_Id FOREIGN KEY (PromiseBackTransactionId) REFERENCES PromiseTransactions(Id),
+        CONSTRAINT FK_MarketplacePurchases_StatusId_MarketplacePurchaseStatuses_Id FOREIGN KEY (StatusId) REFERENCES MarketplacePurchaseStatuses(Id)
+    );
+
+    CREATE NONCLUSTERED INDEX IX_MarketplacePurchases_ListingId ON MarketplacePurchases (ListingId ASC);
+    CREATE NONCLUSTERED INDEX IX_MarketplacePurchases_BuyerId ON MarketplacePurchases (BuyerId ASC);
+    CREATE NONCLUSTERED INDEX IX_MarketplacePurchases_SellerId ON MarketplacePurchases (SellerId ASC);
+
+GO
+
+-- UTC defaults for existing databases. Safe to run separately and repeatedly.
+-- Historical values are not rewritten: their original server timezone may be unknown.
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+DECLARE @UserDefault sysname = (
+    SELECT dc.name FROM sys.default_constraints dc
+    JOIN sys.columns c ON c.object_id = dc.parent_object_id AND c.column_id = dc.parent_column_id
+    WHERE dc.parent_object_id = OBJECT_ID(N'dbo.Users') AND c.name = N'CreationDate'
+);
+IF @UserDefault IS NOT NULL
+BEGIN
+    DECLARE @DropUserDefault nvarchar(max) = N'ALTER TABLE dbo.Users DROP CONSTRAINT ' + QUOTENAME(@UserDefault);
+    EXEC sys.sp_executesql @DropUserDefault;
+END;
+ALTER TABLE dbo.Users ADD CONSTRAINT DF_Users_CreationDate_Utc DEFAULT (GETUTCDATE()) FOR CreationDate;
+COMMIT TRANSACTION;
+GO
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+DECLARE @MerchantDefault sysname = (
+    SELECT dc.name FROM sys.default_constraints dc
+    JOIN sys.columns c ON c.object_id = dc.parent_object_id AND c.column_id = dc.parent_column_id
+    WHERE dc.parent_object_id = OBJECT_ID(N'dbo.Merchants') AND c.name = N'CreatedDate'
+);
+IF @MerchantDefault IS NOT NULL
+BEGIN
+    DECLARE @DropMerchantDefault nvarchar(max) = N'ALTER TABLE dbo.Merchants DROP CONSTRAINT ' + QUOTENAME(@MerchantDefault);
+    EXEC sys.sp_executesql @DropMerchantDefault;
+END;
+ALTER TABLE dbo.Merchants ADD CONSTRAINT DF_Merchants_CreatedDate_Utc DEFAULT (GETUTCDATE()) FOR CreatedDate;
+COMMIT TRANSACTION;
+GO

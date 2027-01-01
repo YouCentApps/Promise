@@ -1,0 +1,170 @@
+@page "/marketplace/sell"
+@page "/marketplace/edit/{Id:long}"
+@using Promise.Common.Models
+@using Promise.Comp.Components.Shared
+@inject AppState appState
+@inject NavigationManager navigationManager
+@inject ISettings settings
+
+<h1>@(Id is null ? "Sell Something" : "Edit Item")</h1>
+<MarketplaceTabs />
+
+@if (isLoading)
+{
+    <p>Loading...</p>
+}
+else if (!canEdit)
+{
+    <div class="alert alert-danger" role="alert">@errorMessage</div>
+}
+else
+{
+    <div class="col-lg-8">
+        <div class="mb-3">
+            <label for="title" class="form-label">Title:</label>
+            <input type="text" id="title" class="form-control" @bind="title"
+                   maxlength="@AppPolicy.MarketplaceMaximumTitleLength" placeholder="What do you offer?" />
+        </div>
+        <div class="mb-3">
+            <label for="description" class="form-label">Description (everyone can see it):</label>
+            <textarea id="description" class="form-control" rows="5" @bind="description"
+                      maxlength="@AppPolicy.MarketplaceMaximumDescriptionLength"></textarea>
+        </div>
+        <div class="mb-3">
+            <label for="link" class="form-label">Link to photo, video or website (optional, everyone can see it):</label>
+            <input type="url" id="link" class="form-control" @bind="link"
+                   maxlength="@AppPolicy.MarketplaceMaximumLinkLength" placeholder="https://" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Price in YCP or your currency:</label>
+            <AmountInput PromiseCents="@price" PromiseCentsChanged="@((value) => price = value)" />
+            @if (price > 0)
+            {
+                <div class="mt-1">Buyers pay: <MarketplacePrice Cents="@price" /></div>
+            }
+        </div>
+        <div class="mb-3">
+            <label for="delivery" class="form-label">Private information for the buyer (released only after payment):</label>
+            <textarea id="delivery" class="form-control" rows="4" @bind="deliveryInfo"
+                      maxlength="@AppPolicy.MarketplaceMaximumDeliveryInfoLength"
+                      placeholder="Code, download credentials, or how to contact you about pickup / shipping"></textarea>
+            <small class="text-muted">
+                There are no messages inside the app, so include everything the buyer needs. Buyers have
+                @AppPolicy.MarketplacePromiseBackHours hours to take their Promises back.
+            </small>
+        </div>
+        <div class="form-check mb-3">
+            <input type="checkbox" id="singleSale" class="form-check-input" @bind="isSingleSale" />
+            <label class="form-check-label" for="singleSale">
+                Sell only once (for a unique thing or a single-use code)
+            </label>
+        </div>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-danger" role="alert">@errorMessage</div>
+        }
+
+        <button type="button" class="btn btn-primary" @onclick="SaveAsync" disabled="@isSaving">
+            @(isSaving ? "Saving..." : Id is null ? "Publish" : "Save")
+        </button>
+    </div>
+    <br />
+}
+
+@code {
+    [Parameter]
+    public long? Id { get; set; }
+
+    private string? title;
+    private string? description;
+    private string? link;
+    private string? deliveryInfo;
+    private int price;
+    private bool isSingleSale;
+    private string? errorMessage;
+    private bool isLoading = true;
+    private bool isSaving;
+    private bool canEdit;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!appState.IsSignedIn)
+        {
+            navigationManager.NavigateTo("signin");
+            return;
+        }
+        // The same component is reused between "sell" and "edit"
+        title = description = link = deliveryInfo = errorMessage = null;
+        price = 0;
+        isSingleSale = false;
+        isSaving = false;
+        canEdit = Id is null;
+        isLoading = Id is not null;
+        if (Id is null)
+        {
+            return;
+        }
+
+        var result = await MarketplaceClient.PostAsync<ApiResponseMarketplaceListing>(
+            settings.ApiEndpoint, appState, navigationManager, "listing",
+            new MarketplaceListingRequest { ListingId = Id.Value });
+        var item = result.Listing;
+        if (item is { IsOwn: true } && item.StatusId != MarketplaceListingStatus.Blocked)
+        {
+            title = item.Title;
+            description = item.Description;
+            link = item.LinkUrl?.ToString();
+            deliveryInfo = item.DeliveryInfo;
+            price = item.PriceCents;
+            isSingleSale = item.IsSingleSale;
+            canEdit = true;
+        }
+        else
+        {
+            errorMessage = result.Error ?? "This item cannot be edited. Please contact us.";
+        }
+        isLoading = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        errorMessage = null;
+        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(deliveryInfo) || price < 1)
+        {
+            errorMessage = "Please fill in the title, price and information for the buyer.";
+            return;
+        }
+        Uri? linkUrl = null;
+        if (!string.IsNullOrWhiteSpace(link)
+            && (!Uri.TryCreate(link.Trim(), UriKind.Absolute, out linkUrl)
+                || (linkUrl.Scheme != Uri.UriSchemeHttps && linkUrl.Scheme != Uri.UriSchemeHttp)))
+        {
+            errorMessage = "Link must start with http:// or https://";
+            return;
+        }
+
+        isSaving = true;
+        var result = await MarketplaceClient.PostAsync<ApiResponseMarketplaceResult>(
+            settings.ApiEndpoint, appState, navigationManager, "listing/save",
+            new MarketplaceSaveListingRequest
+            {
+                ListingId = Id ?? 0,
+                Title = title,
+                Description = description,
+                LinkUrl = linkUrl,
+                PriceCents = price,
+                DeliveryInfo = deliveryInfo,
+                IsSingleSale = isSingleSale
+            });
+        isSaving = false;
+        if (result.Success)
+        {
+            navigationManager.NavigateTo("marketplace/mylistings");
+        }
+        else
+        {
+            errorMessage = result.Error;
+        }
+    }
+}

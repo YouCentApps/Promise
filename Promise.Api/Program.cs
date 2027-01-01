@@ -73,20 +73,24 @@ var app = builder.Build();
 
 app.UseStaticFiles();
 
-app.MapGet("/.well-known/assetlinks.json", () =>
+// Files that let Android (App Links) and iOS (Universal Links) open /pay/ links in the app
+IResult WellKnownFile(string fileName)
 {
     var webRootPath = app.Environment.WebRootPath;
-    var assetLinksPath = !string.IsNullOrWhiteSpace(webRootPath)
-        ? Path.Combine(webRootPath, ".well-known", "assetlinks.json")
-        : Path.Combine(AppContext.BaseDirectory, "wwwroot", ".well-known", "assetlinks.json");
+    var path = !string.IsNullOrWhiteSpace(webRootPath)
+        ? Path.Combine(webRootPath, ".well-known", fileName)
+        : Path.Combine(AppContext.BaseDirectory, "wwwroot", ".well-known", fileName);
 
-    if (!File.Exists(assetLinksPath))
+    if (!File.Exists(path))
     {
-        throw new FileNotFoundException($"Missing asset links file: {assetLinksPath}");
+        throw new FileNotFoundException($"Missing well-known file: {path}");
     }
 
-    return Results.File(assetLinksPath, "application/json");
-});
+    return Results.File(path, "application/json");
+}
+
+app.MapGet("/.well-known/assetlinks.json", () => WellKnownFile("assetlinks.json"));
+app.MapGet("/.well-known/apple-app-site-association", () => WellKnownFile("apple-app-site-association"));
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -272,6 +276,15 @@ app.MapPut("/updatecurrencypreference", async (HttpContext context) =>
 .WithDescription("Changes the user's preferred currency for display.");
 //.AddOpenApiOperationTransformer(CreateRequestBodyDescriptionTransformer("User credentials and new currency ID"));
 
+app.MapPost("/themepreference", async (HttpContext context) =>
+{
+    return await ThemePreference.Run(context, jwtSecret, false).ConfigureAwait(false);
+}).RequireRateLimiting(ApiRateLimits.Theme);
+app.MapPut("/themepreference", async (HttpContext context) =>
+{
+    return await ThemePreference.Run(context, jwtSecret, true).ConfigureAwait(false);
+}).RequireRateLimiting(ApiRateLimits.Theme);
+
 // ===== MERCHANT ENDPOINTS =====
 
 // Merchant Registration
@@ -300,6 +313,17 @@ app.MapPost("/merchant/payment-request", async (HttpContext context) =>
 // Get Payment Request Info (public, no auth)
 app.MapGet("/pay/{token}", async (HttpContext context, string token) =>
 {
+    // A browser (app not installed) gets the web payment page instead of JSON
+    context.Response.Headers.Vary = "Accept";
+    if (context.Request.GetTypedHeaders().Accept.Any(a => a.MediaType == "text/html"))
+    {
+        var webUrl = configuration["WebApp:Url"]?.TrimEnd('/');
+        if (!string.IsNullOrWhiteSpace(webUrl))
+        {
+            return Results.Redirect($"{webUrl}/pay/{Uri.EscapeDataString(token)}");
+        }
+        MainLogger.LogError("WebApp:Url is not configured.");
+    }
     return await PayByToken.RunGet(context, token).ConfigureAwait(false);
 })
 .WithName("GetPaymentRequestInfo")
@@ -394,6 +418,9 @@ app.MapDelete("/user/subscriptions/{subscriptionId}", async (HttpContext context
 .WithSummary("Cancel a subscription")
 .WithDescription("Cancels an active subscription. Requires authentication.");
 //.AddOpenApiOperationTransformer(CreateRequestBodyDescriptionTransformer("User credentials"));
+
+// ===== MARKETPLACE ENDPOINTS (user-to-user, not the Merchant API) =====
+app.MapMarketplace(jwtSecret);
 
 // RUN!
 app.Run();

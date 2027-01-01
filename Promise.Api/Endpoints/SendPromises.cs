@@ -100,7 +100,7 @@ internal static class SendPromises
                 SenderId = sender.Id,
                 ReceiverId = receiver.Id,
                 Cents = userTransaction.Cents,
-                Date = DateTime.Now,
+                Date = DateTime.UtcNow,
                 Memo = userTransaction.Memo ?? "",
                 IsBlockchain = false,
                 Hash = ""

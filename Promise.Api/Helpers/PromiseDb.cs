@@ -24,6 +24,10 @@ internal sealed class PromiseDb(DbContextOptions<PromiseDb> options) : DbContext
     public DbSet<MerchantSubscription> MerchantSubscriptions { get; set; }
     public DbSet<MerchantTransaction> MerchantTransactions { get; set; }
 
+    // Marketplace tables
+    public DbSet<MarketplaceListing> MarketplaceListings { get; set; }
+    public DbSet<MarketplacePurchase> MarketplacePurchases { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -161,5 +165,42 @@ internal sealed class PromiseDb(DbContextOptions<PromiseDb> options) : DbContext
             .HasOne<MerchantTransactionType>()
             .WithMany()
             .HasForeignKey(t => t.TypeId);
+
+        // Marketplace
+        modelBuilder.Entity<MarketplaceListing>().HasKey(l => l.Id);
+        modelBuilder.Entity<MarketplaceListing>()
+            .HasOne<User>()
+            .WithMany()
+            .HasForeignKey(l => l.SellerId);
+
+        modelBuilder.Entity<MarketplacePurchase>().HasKey(p => p.Id);
+        modelBuilder.Entity<MarketplacePurchase>()
+            .HasOne<MarketplaceListing>()
+            .WithMany()
+            .HasForeignKey(p => p.ListingId);
+        modelBuilder.Entity<MarketplacePurchase>()
+            .HasOne<User>()
+            .WithMany()
+            .HasForeignKey(p => p.BuyerId);
+        modelBuilder.Entity<MarketplacePurchase>()
+            .HasOne<User>()
+            .WithMany()
+            .HasForeignKey(p => p.SellerId);
+        modelBuilder.Entity<MarketplacePurchase>()
+            .HasOne<PromiseTransaction>()
+            .WithMany()
+            .HasForeignKey(p => p.PromiseTransactionId);
+
+        // SQL Server datetime does not retain DateTime.Kind. Rates.UpdateDate is a date, not an instant.
+        var utcConverter = new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<DateTime, DateTime>(
+            value => UtcTimestamp.Normalize(value),
+            value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
+        foreach (var entity in modelBuilder.Model.GetEntityTypes().Where(e => e.ClrType != typeof(Rate)))
+        {
+            foreach (var property in entity.GetProperties().Where(p => p.ClrType == typeof(DateTime) || p.ClrType == typeof(DateTime?)))
+            {
+                property.SetValueConverter(utcConverter);
+            }
+        }
     }
 }

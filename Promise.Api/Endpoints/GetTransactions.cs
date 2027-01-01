@@ -46,20 +46,22 @@ internal static class GetTransactions
                 return Results.Json(new { success = false, error = "Your session is expired or invalid, please sign in again." });
             }
 
+            var from = UtcTimestamp.Normalize(transactionsHistory.From);
+            var to = UtcTimestamp.Normalize(transactionsHistory.To);
             var transactions = db.PromiseTransactions
                 .Join(db.Users, t => t.SenderId, u => u.Id, (t, us) => new { t, us })
                 .Join(db.Users, ts => ts.t.ReceiverId, u => u.Id, (ts, ur) => new { ts, ur })
                 .Where(ts => ts.ts.t.SenderId == user.Id || ts.ts.t.ReceiverId == user.Id)
-                .Where(ts => ts.ts.t.Date >= transactionsHistory.From && ts.ts.t.Date <= transactionsHistory.To)
+                .Where(ts => ts.ts.t.Date >= from && ts.ts.t.Date <= to)
                 ;
 
             if (transactionsHistory.IsOldFirst)
             {
-                transactions = transactions.OrderBy(ts => ts.ts.t.Date);
+                transactions = transactions.OrderBy(ts => ts.ts.t.Date).ThenBy(ts => ts.ts.t.Id);
             }
             else
             {
-                transactions = transactions.OrderByDescending(ts => ts.ts.t.Date);
+                transactions = transactions.OrderByDescending(ts => ts.ts.t.Date).ThenByDescending(ts => ts.ts.t.Id);
             }
 
             var retrievedTransactions = transactions

@@ -1,42 +1,38 @@
 @page "/profile"
 @inject AppState appState
 @inject NavigationManager navigationManager
+@inject ISettings settings
 
 
-<div class="container">
-    <div class="row">
-        <div class="col-md-6 offset-md-3">
-            <h1>Profile</h1>
-
-            <p>Here you can update your personal data, password, or delete your account.</p>
-
-            <p>Your Username: @username</p>
-
-            <p>Your ID: @userId</p>
-
-            <p>You can give your Username to others in order for them to send you Promises, but don't share your ID.</p>
+<div class="page-heading"><span class="eyebrow">YOUR ACCOUNT</span><h1>Profile<span class="accent-dot">.</span></h1><p>Manage your details and preferences.</p></div>
+<div class="profile-grid">
+    <section class="surface-card profile-identity">
+        <span class="eyebrow">YOUR IDENTITY</span>
+        <h2>@username</h2>
+        <p>Share your username with others to receive Promises.</p>
+        <div class="identity-id">Your ID <strong>@userId</strong><small>Keep your ID private.</small></div>
+    </section>
+    <section class="surface-card profile-actions" aria-label="Profile actions">
+        <h2>Account settings</h2>
+        <p>Make your account feel like yours.</p>
+        <button type="button" class="settings-action" @onclick="UpdatePassword"><span><strong>Password</strong><small>Update your password</small></span><span aria-hidden="true">↗</span></button>
+        <button type="button" class="settings-action" @onclick="UpdatePersonalData"><span><strong>Personal data</strong><small>Update your details</small></span><span aria-hidden="true">↗</span></button>
+        <button type="button" class="settings-action" @onclick="CurrencySettings"><span><strong>Currency</strong><small>Choose your preferred currency</small></span><span aria-hidden="true">↗</span></button>
+        <div class="theme-setting">
+            <label for="saved-theme">Saved theme</label>
+            <p>Applied when you sign in. The top-bar toggle only changes this session.</p>
+            <select id="saved-theme" class="form-select" disabled="@(savingTheme || appState.ThemeError is not null)" @bind="savedTheme">
+                <option value="light">Light</option><option value="dark">Dark</option>
+            </select>
+            <button type="button" class="btn btn-primary mt-2" disabled="@(savingTheme || appState.ThemeError is not null)" @onclick="SaveThemeAsync">Save theme</button>
+            @if (appState.ThemeError is not null)
+            {
+                <button type="button" class="btn btn-secondary mt-2" disabled="@savingTheme" @onclick="ReloadThemeAsync">Retry loading preference</button>
+            }
+            @if (!string.IsNullOrEmpty(themeMessage)) { <div class="alert @(themeSaveFailed ? "alert-danger" : "alert-success") mt-2" role="status">@themeMessage</div> }
         </div>
-    </div>
-</div>
-
-<div class="text-center">
-    <div class="btn-group-vertical" role="group" aria-label="Profile Actions">
-        <br />
-        <br />
-        <p>What would you like to do?</p>
-        <br />
-        <br />
-        <button type="button" class="btn btn-primary" @onclick="UpdatePassword">Update Password</button>
-        <br />
-        <br />
-        <button type="button" class="btn btn-secondary" @onclick="UpdatePersonalData">Update Personal Data</button>
-        <br />
-        <br />
-        <button type="button" class="btn btn-info" @onclick="CurrencySettings">Currency Settings</button>
-        <br />
-        <br />
-        <button type="button" class="btn btn-danger" @onclick="DeleteAccount">Delete Account</button>
-    </div>
+        <button type="button" class="settings-action settings-danger" @onclick="DeleteAccount"><span><strong>Delete account</strong><small>Manage account deletion</small></span><span aria-hidden="true">↗</span></button>
+    </section>
 </div>
 
 
@@ -45,6 +41,10 @@
 
     private string? username;
     private long? userId;
+    private string savedTheme = "light";
+    private bool savingTheme;
+    private bool themeSaveFailed;
+    private string? themeMessage;
 
     protected override void OnInitialized()
     {
@@ -54,6 +54,44 @@
         }
         username = appState.Username;
         userId = appState.UserId;
+        savedTheme = appState.SavedDarkTheme ? "dark" : "light";
+    }
+
+    private async Task ReloadThemeAsync()
+    {
+        savingTheme = true;
+        var result = await ThemeClient.SendAsync(settings.ApiEndpoint, appState);
+        savingTheme = false;
+        if (result.Success)
+        {
+            savedTheme = result.IsDarkTheme ? "dark" : "light";
+            appState.SavedDarkTheme = result.IsDarkTheme;
+            appState.ThemeError = null;
+            appState.SetTheme(result.IsDarkTheme);
+            themeMessage = "Theme preference loaded.";
+            themeSaveFailed = false;
+        }
+        else
+        {
+            appState.ThemeError = result.Error ?? "Could not load your theme preference.";
+            themeMessage = appState.ThemeError;
+            themeSaveFailed = true;
+        }
+    }
+
+    private async Task SaveThemeAsync()
+    {
+        savingTheme = true;
+        var result = await ThemeClient.SendAsync(settings.ApiEndpoint, appState, savedTheme == "dark");
+        savingTheme = false;
+        themeSaveFailed = !result.Success;
+        themeMessage = result.Success ? "Theme preference saved." : result.Error ?? "Could not save your theme preference.";
+        if (result.Success)
+        {
+            appState.SavedDarkTheme = result.IsDarkTheme;
+            appState.ThemeError = null;
+            appState.SetTheme(result.IsDarkTheme);
+        }
     }
 
     private void UpdatePassword()

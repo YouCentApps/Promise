@@ -1,0 +1,10 @@
+{
+  "applinks": {
+	"details": [
+	  {
+		"appIDs": ["24XJ9Q4RR8.app.youcent"],
+		"components": [{ "/": "/pay/*" }]
+	  }
+	]
+  }
+}

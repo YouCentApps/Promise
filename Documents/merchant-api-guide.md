@@ -1,6 +1,6 @@
 # Promise Payments — Merchant Integration Guide
-**Version:** 1.1  
-**Date:** 2025-04-20
+**Version:** 1.2  
+**Date:** 2026-12-28
 
 ---
 
@@ -11,6 +11,8 @@ The YouCent Promise Payment API lets you accept **YouCent Promise (YCP)** paymen
 **1 YCP = 1 cent in the system (AmountCents).** Think of it as: $1.00 = 100 YCP = `amountCents: 100`.
 
 **Base URL:** `https://promiseapi.azurewebsites.net`
+
+All timestamps are UTC. Send expiration timestamps with `Z` or an explicit UTC offset; offset-less timestamps are interpreted as UTC. Responses identify UTC timestamps with `Z`.
 
 ---
 
@@ -123,7 +125,7 @@ Or, to open the YouCent Promise native app directly on mobile (if installed):
 https://promiseapi.azurewebsites.net/pay/<token>
 ```
 
-The same URL handles both web and deep link — Android and iOS YouCent Promise apps are registered to intercept it.
+The same URL handles both web and deep link — it opens the YouCent Promise app on Android and iOS, and otherwise the web app's payment page.
 
 ---
 

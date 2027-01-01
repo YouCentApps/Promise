@@ -12,6 +12,9 @@ public class AppState
     
     public bool IsUpdateRequired { get; set; }
 
+    // Where to go after sign in; deliberately kept by Clean()
+    public string? ReturnRoute { get; set; }
+
     public long UserId { get; set; }
 
     public string? Username { get; set; }
@@ -24,6 +27,17 @@ public class AppState
 
     public double? UserCurrencyRate { get; set; }
 
+    public bool IsDarkTheme { get; private set; }
+    public bool SavedDarkTheme { get; set; }
+    public string? ThemeError { get; set; }
+    public event EventHandler? ThemeChanged;
+
+    public void SetTheme(bool dark)
+    {
+        IsDarkTheme = dark;
+        ThemeChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public void Clean()
     {
         IsSignedIn = false;
@@ -35,5 +49,8 @@ public class AppState
         UserCurrencyId = null;
         UserCurrencyCode = null;
         UserCurrencyRate = null;
+        SavedDarkTheme = false;
+        ThemeError = null;
+        SetTheme(false);
     }
 }

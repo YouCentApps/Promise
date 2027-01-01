@@ -1,0 +1,146 @@
+@using Promise.Common.Models
+@inject AppState appState
+@inject NavigationManager navigationManager
+@inject ISettings settings
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger" role="alert">@errorMessage</div>
+}
+
+@if (isLoading)
+{
+    <p>Loading...</p>
+}
+else if (items.Count == 0)
+{
+    <p>@(IsSales ? "You have no sales yet." : "You have no purchases yet.")</p>
+}
+else
+{
+    @foreach (var item in items)
+    {
+        <div class="card col-lg-8 mb-3" @key="item.Id">
+            <div class="card-body text-break">
+                <h5 class="card-title">
+                    @item.Title
+                    @if (item.StatusId == MarketplacePurchaseStatus.PromisesBack)
+                    {
+                        <span class="badge bg-warning text-dark">Promises back</span>
+                    }
+                </h5>
+                <p class="mb-1">@(IsSales ? "Buyer: " + item.BuyerLogin : "Seller: " + item.SellerLogin)</p>
+                <p class="mb-1"><MarketplacePrice Cents="@item.PriceCents" /></p>
+                <p class="mb-2 text-muted">Purchase #@item.Id, @FormatDate(item.PurchaseDate)</p>
+
+                @if (item.DeliveryInfo is not null)
+                {
+                    <div class="alert alert-success" style="white-space: pre-wrap;"><strong>@(IsSales ? "Information you shared:" : "Information from the seller:")</strong><br />@item.DeliveryInfo</div>
+                }
+
+                @if (item.StatusId == MarketplacePurchaseStatus.PromisesBack)
+                {
+                    <p class="mb-0">
+                        Returned to the buyer @(item.PromiseBackDate is { } date ? FormatDate(date) : "").
+                        @if (!string.IsNullOrEmpty(item.PromiseBackReason))
+                        {
+                            <span>Reason: @item.PromiseBackReason</span>
+                        }
+                    </p>
+                }
+                else if (!IsSales && item.CanPromiseBack)
+                {
+                    @if (returningId == item.Id)
+                    {
+                        <label class="form-label" for="@($"reason-{item.Id}")">What went wrong? (optional, the seller will see it)</label>
+                        <textarea id="@($"reason-{item.Id}")" class="form-control mb-2" rows="2" @bind="reason"
+                                  maxlength="@AppPolicy.MarketplaceMaximumReasonLength"></textarea>
+                        <button type="button" class="btn btn-danger me-2" disabled="@isBusy" @onclick="() => PromiseBackAsync(item.Id)">
+                            Confirm Promises Back
+                        </button>
+                        <button type="button" class="btn btn-secondary" @onclick="() => returningId = null">Cancel</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn btn-danger" @onclick="() => StartReturn(item.Id)">PROMISES BACK</button>
+                        <div><small class="text-muted">Available until @FormatDate(item.PromiseBackDeadline)</small></div>
+                    }
+                }
+            </div>
+        </div>
+    }
+    @if (offset > 0)
+    {
+        <button type="button" class="btn btn-primary me-2" @onclick="() => LoadAsync(offset - PageSize)">Previous Page</button>
+    }
+    @if (hasMore)
+    {
+        <button type="button" class="btn btn-primary" @onclick="() => LoadAsync(offset + PageSize)">Next Page</button>
+    }
+}
+
+@code {
+    [Parameter]
+    public bool IsSales { get; set; }
+
+    private const int PageSize = 20;
+    private System.Collections.ObjectModel.Collection<MarketplacePurchaseInfo> items = [];
+    private string? errorMessage;
+    private string? reason;
+    private long? returningId;
+    private int offset;
+    private bool hasMore;
+    private bool isLoading = true;
+    private bool isBusy;
+    private bool? loadedSales;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!appState.IsSignedIn)
+        {
+            navigationManager.NavigateTo("signin");
+            return;
+        }
+        if (loadedSales != IsSales)
+        {
+            loadedSales = IsSales;
+            isLoading = true;
+            await LoadAsync(0);
+        }
+    }
+
+    private async Task LoadAsync(int newOffset)
+    {
+        offset = Math.Max(0, newOffset);
+        var result = await MarketplaceClient.PostAsync<ApiResponseMarketplaceList<MarketplacePurchaseInfo>>(
+            settings.ApiEndpoint, appState, navigationManager, IsSales ? "sales" : "purchases",
+            new MarketplaceListRequest { Offset = offset, Limit = PageSize });
+        items = result.Items ?? [];
+        hasMore = result.HasMore;
+        errorMessage = result.Success ? null : result.Error;
+        isLoading = false;
+    }
+
+    private void StartReturn(long id)
+    {
+        returningId = id;
+        reason = null;
+    }
+
+    private async Task PromiseBackAsync(long id)
+    {
+        isBusy = true;
+        var result = await MarketplaceClient.PostAsync<ApiResponseMarketplaceResult>(
+            settings.ApiEndpoint, appState, navigationManager, "promise-back",
+            new MarketplacePromiseBackRequest { PurchaseId = id, Reason = reason });
+        returningId = null;
+        await LoadAsync(offset);
+        if (!result.Success)
+        {
+            errorMessage = result.Error;
+        }
+        isBusy = false;
+    }
+
+    private static string FormatDate(DateTime date) => Promise.Common.UtcTimestamp.Format(date);
+}

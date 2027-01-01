@@ -10,17 +10,28 @@
 @inject ISettings settings
 @inject INavigationManager navigationManagerCrossplatform
 
-<div class="container">
-    <div class="row">
-        <div class="col-xl-8 col-lg-10 col-md-12">
-            <h1>Welcome to YouCent Promise App</h1>
-
+<div class="home-page">
+<div class="home-dashboard">
+    <div class="home-welcome">
+        <div>
+            <span class="eyebrow">A COMMUNITY BUILT ON PROMISES</span>
             @if (isSignedIn)
             {
-                <div class="alert alert-success mt-3" role="alert">
-                    <h4 class="alert-heading">👋 Signed in as <strong>@username</strong></h4>
-                    <p class="mb-0"><small>Share your username with others to receive YouCent Promises (YCP). Case doesn't matter!</small></p>
-                </div>
+                <h1>Good to see you, <span>@username</span><span class="accent-dot">.</span></h1>
+                <p>Share your username to receive YouCent Promises. Case doesn't matter!</p>
+            }
+            else
+            {
+                <h1>Good things happen <span>together</span><span class="accent-dot">.</span></h1>
+                <p>Exchange with your community, one promise at a time.</p>
+            }
+        </div>
+        <div class="welcome-orbit" aria-hidden="true"><span>YCP</span></div>
+    </div>
+    <div class="home-dashboard-content">
+            @if (isSignedIn)
+            {
+                <div class="dashboard-heading"><div><span class="eyebrow">YOUR OVERVIEW</span><h2>Your promises, at a glance</h2></div></div>
 
                 @if (!string.IsNullOrEmpty(appState.UserCurrencyCode))
                 {
@@ -43,11 +54,11 @@
                     </div>
                 }
 
-                <div class="row mt-4">
+                <div class="row dashboard-cards mt-4">
                     <div class="col-md-4 mb-3">
-                        <div class="card text-center shadow-sm">
+                        <div class="card dashboard-card dashboard-balance h-100 shadow-sm">
                             <div class="card-body">
-                                <h6 class="card-subtitle mb-2 text-muted">💰 Your Balance</h6>
+                                <h6 class="card-subtitle mb-2 text-muted">Your Balance</h6>
                                 <h2 class="card-title text-primary">
                                     <AmountDisplay Amount="@((long)balance)" UseCurrency="@showInUserCurrency" />
                                 </h2>
@@ -56,9 +67,9 @@
                         </div>
                     </div>
                     <div class="col-md-4 mb-3">
-                        <div class="card text-center shadow-sm">
+                        <div class="card dashboard-card h-100 shadow-sm">
                             <div class="card-body">
-                                <h6 class="card-subtitle mb-2 text-muted">🎯 Promise Limit</h6>
+                                <h6 class="card-subtitle mb-2 text-muted">Promise Limit</h6>
                                 <h2 class="card-title text-success">
                                     <AmountDisplay Amount="@((long)limit)" UseCurrency="@showInUserCurrency" />
                                 </h2>
@@ -67,9 +78,9 @@
                         </div>
                     </div>
                     <div class="col-md-4 mb-3">
-                        <div class="card text-center shadow-sm">
+                        <div class="card dashboard-card h-100 shadow-sm">
                             <div class="card-body">
-                                <h6 class="card-subtitle mb-2 text-muted">✨ Available to Send</h6>
+                                <h6 class="card-subtitle mb-2 text-muted">Available to Send</h6>
                                 <h2 class="card-title text-info">
                                     <AmountDisplay Amount="@((long)(limit + balance))" UseCurrency="@showInUserCurrency" />
                                 </h2>
@@ -79,8 +90,13 @@
                     </div>
                 </div>
 
+                <div class="dashboard-actions">
+                    <a href="sendpromises" class="btn btn-primary">Send Promises <span aria-hidden="true">↗</span></a>
+                    <a href="marketplace" class="btn btn-outline-primary">Explore Marketplace <span aria-hidden="true">↗</span></a>
+                    <a href="transactionshistory" class="dashboard-history">View transactions <span aria-hidden="true">→</span></a>
+                </div>
                 <div class="alert alert-info mt-3" role="alert">
-                    <strong>💡 Quick Info:</strong> YCP are digital promises, not real money. Exchange goods & services with your community. Keep your balance near zero by giving as much as you receive!
+                    <strong>A little reminder:</strong> YCP are digital promises, not real money. Exchange goods &amp; services with your community. Keep your balance near zero by giving as much as you receive!
                 </div>
 
                 @if (userInforError is not null)
@@ -88,67 +104,38 @@
                     <div class="alert alert-danger mt-3" role="alert">@userInforError</div>
                 }
             }
-        </div>
     </div>
 </div>
 
-
-<div class="container">
-<div class="row">
-        <div class="col-xl-8 col-lg-10 col-md-12">
-        <br><br>
-        <img src="_content/Promise.Comp/images/youcent-logo-brand.png" alt="YouCent logo" class="img-fluid" />
-        <br><br>
-        <h2>🚀 What is YouCent Promise actually is?</h2>
-            <p><strong>Trade with promises, not cash!</strong> YouCent lets you buy and sell using YouCent Promises (YCP) – digital IOUs that you create by promising services or goods to your community. 🤝</p>
-            <p>💡 <strong>How it works:</strong> Promise now, deliver later. Get what you need today by promising your talents tomorrow. Exchange rate: 100 YCP = 1 USD (for reference only).</p>
-            <p>✨ <strong>100% Free transactions.</strong> Optional annual fee unlocks your Promise Limit to spend beyond zero balance. No investors, no hidden fees – just community exchange!</p>
-            <p><em>Keep your balance near zero by giving as much as you receive. Respect the community, keep your promises, and let's build something amazing together! 🌟</em></p>
+<div class="home-story">
+    <section class="story-intro surface-card">
+        <div>
+            <span class="eyebrow">A DIFFERENT KIND OF EXCHANGE</span>
+            <h2>What is YouCent Promise?</h2>
+            <p><strong>Trade with promises, not cash.</strong> YouCent Promises (YCP) are digital IOUs you create by promising services or goods to your community.</p>
+            <p>Promise now, deliver later. Get what you need today by promising your talents tomorrow. For reference, 100 YCP is equivalent to 1 USD.</p>
+            <p>Transactions are free. An optional annual fee unlocks your Promise Limit to spend beyond zero balance. Give as much as you receive and keep your promises.</p>
         </div>
+        <img src="_content/Promise.Comp/images/youcent-logo-brand.png" alt="YouCent logo" />
+    </section>
+    <div class="story-grid">
+        <section class="surface-card story-panel">
+            <span class="eyebrow">BUILT TOGETHER</span>
+            <h2>Join the movement</h2>
+            <p>YouCent runs on passion, not profit. Built by volunteers who believe in community-powered exchange.</p>
+            <p>Your support helps cover infrastructure, reward volunteers, and grow this tool.</p>
+            <div class="story-actions"><a href="https://www.patreon.com/youcentapps" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Become a Patron ↗</a><a href="https://paypal.me/youcentapp" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary">Donate via PayPal ↗</a></div>
+        </section>
+        <section class="surface-card story-panel">
+            <span class="eyebrow">SAY HELLO</span>
+            <h2>Get in touch</h2>
+            <p>Questions, ideas, or feedback? We'd love to hear from you.</p>
+            <div class="contact-links"><a href="mailto:arkfen@youcent.app">arkfen@youcent.app ↗</a><a href="https://wa.me/14384552490" target="_blank" rel="noopener noreferrer">WhatsApp: +1 (438) 455-2490 ↗</a><a href="https://twitter.com/YouCentApp" target="_blank" rel="noopener noreferrer">@@YouCentApp ↗</a></div>
+        </section>
     </div>
+    <PrivacyPolicyContent />
 </div>
-
-
-<br><br>
-<div class="container">
-    <div class="row">
-        <div class="col-xl-8 col-lg-10 col-md-12">
-            <h2>💪 Join the Movement!</h2>
-            <p><strong>YouCent runs on passion, not profit.</strong> Built by volunteers who believe in community-powered exchange. No investors. No corporate agenda. Just real people creating real change. 🌍</p>
-            <p>🎯 <strong>Your support fuels our mission:</strong> Cover infrastructure, reward dedicated volunteers, and scale this tool worldwide. Every contribution brings us closer to sustainability.</p>
-            <p class="text-center" style="font-size: 1.2em; margin-top: 20px;">
-                <strong>❤️ Support Us Now:</strong><br>
-                <a href="https://patreon.com/youcent" target="_blank" class="btn btn-primary btn-lg m-2">🎁 Become a Patron</a>
-                <a href="https://paypal.me/youcentapp" target="_blank" class="btn btn-primary btn-lg m-2">💰 Donate via PayPal</a>
-            </p>
-            <p class="text-center"><em>Together, we're building the future of community exchange. Be part of it! 🚀</em></p>
-        </div>
-    </div>
 </div>
-
-<br><br>
-
-<div class="container">
-    <div class="row">
-        <div class="col-xl-8 col-lg-10 col-md-12">
-            <h2>📬 Get in Touch</h2>
-            <p style="font-size: 1.1em;">
-                📧 <strong>Email:</strong> <a href="mailto:arkfen@youcent.app">arkfen@youcent.app</a><br>
-                💬 <strong>WhatsApp:</strong> <a href="https://wa.me/14384552490">+1 (438) 455-2490</a><br>
-                ✖️ <strong>X (Twitter):</strong> <a href="https://twitter.com/YouCentApp">@@YouCentApp</a>
-            </p>
-            <p><em>Questions? Ideas? Feedback? We'd love to hear from you! 💙</em></p>
-        </div>
-    </div>
-</div>
-
-<br><br>
-
-
-<PrivacyPolicyContent />
-<br>
-<br>
-
 
 @code {
     private bool isSignedIn = false;

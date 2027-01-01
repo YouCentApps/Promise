@@ -9,6 +9,7 @@ The existing app API routes and JSON request formats remain unchanged. The API a
 | Account recovery | `/restoreaccessusesecret`, `/restoreaccessuseemail`, `/restoreaccessusetel` | 10 requests per 10 minutes |
 | Transfers | `/sendpromises`, `/marketplace/buy`, `/marketplace/promise-back` | 60 requests per minute |
 | Marketplace listings | `/marketplace/listing/save` | 30 requests per 10 minutes |
+| Theme preference | `POST /themepreference`, `PUT /themepreference` | 60 requests per minute |
 
 Limits count all requests, including unsuccessful requests. When exceeded, the server returns HTTP 429 with a JSON error and, when available, a `Retry-After` header. Clients may need a later update to present that error clearly. People behind the same address share the limit. Monitor rejected requests and adjust the policy only after considering that impact.
 

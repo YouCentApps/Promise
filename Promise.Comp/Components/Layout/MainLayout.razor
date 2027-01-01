@@ -10,25 +10,29 @@
 @inject INavigationManager navigationManagerCrossplatform
 @inject PaymentLinks paymentLinks
 
-<div class="page">
-    <div class="sidebar">
-
+<div class="app-shell @(appState.IsDarkTheme ? "theme-dark" : "")">
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <aside class="app-sidebar">
         <NavMenu IsSignedIn="@isSignedIn" />
-
-    </div>
-
-    <main>
-        <div class="top-row px-4">
+    </aside>
+    <main id="main-content" class="app-main">
+        <header class="app-topbar">
+            <span class="topbar-caption">A little promise goes a long way.</span>
+            <ThemeToggle />
             @if (isSignedIn)
             {
-                <NavLink class="nav-link" href="/signout">Sign Out</NavLink>
+                <NavLink class="topbar-link" href="/signout">Sign out <span aria-hidden="true">↗</span></NavLink>
             }
             else
             {
-                <NavLink class="nav-link" href="/signin">Sign In</NavLink>
+                <NavLink class="topbar-link" href="/signin">Sign in <span aria-hidden="true">↗</span></NavLink>
             }
-        </div>
-        <article class="content px-4">
+        </header>
+        <article class="app-content">
+            @if (!string.IsNullOrEmpty(appState.ThemeError))
+            {
+                <div class="alert alert-warning" role="alert">@appState.ThemeError</div>
+            }
             @Body
         </article>
     </main>
@@ -42,11 +46,15 @@
     protected override void OnInitialized()
     {
         paymentLinks.PendingRouteChanged += OnPendingRouteChanged;
+        appState.ThemeChanged += OnThemeChanged;
     }
+
+    private void OnThemeChanged(object? sender, EventArgs args) => _ = InvokeAsync(StateHasChanged);
 
     public void Dispose()
     {
         paymentLinks.PendingRouteChanged -= OnPendingRouteChanged;
+        appState.ThemeChanged -= OnThemeChanged;
     }
 
     // Re-rendering makes OnAfterRenderAsync pick up the link once all startup checks allow it

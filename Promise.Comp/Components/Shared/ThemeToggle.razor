@@ -1,0 +1,9 @@
+@inject AppState appState
+
+<button type="button" class="theme-toggle" aria-pressed="@appState.IsDarkTheme.ToString().ToLowerInvariant()" @onclick="Toggle">
+    <span aria-hidden="true">@(appState.IsDarkTheme ? "☀" : "☾")</span> @(appState.IsDarkTheme ? "Light" : "Dark")
+</button>
+
+@code {
+    private void Toggle() => appState.SetTheme(!appState.IsDarkTheme);
+}

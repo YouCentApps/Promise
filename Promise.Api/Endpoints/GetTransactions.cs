@@ -57,11 +57,11 @@ internal static class GetTransactions
 
             if (transactionsHistory.IsOldFirst)
             {
-                transactions = transactions.OrderBy(ts => ts.ts.t.Date);
+                transactions = transactions.OrderBy(ts => ts.ts.t.Date).ThenBy(ts => ts.ts.t.Id);
             }
             else
             {
-                transactions = transactions.OrderByDescending(ts => ts.ts.t.Date);
+                transactions = transactions.OrderByDescending(ts => ts.ts.t.Date).ThenByDescending(ts => ts.ts.t.Id);
             }
 
             var retrievedTransactions = transactions

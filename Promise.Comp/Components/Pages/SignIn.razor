@@ -7,47 +7,37 @@
 @inject NavigationManager navigationManager
 @inject AppState appState
 
-<h1>Sign In</h1>
-<br>
-@if (IsNewSignUp())
-{
-    <div class="alert alert-success" role="alert">Thank you for signing up! You can now sign in.</div>
-}
-<br>
-<div class="container">
-    <div class="form-group col-md-6">
-        <label for="username">Username:</label>
-        <input type="text" id="username" class="form-control" @bind="username" />
+<section class="auth-layout">
+    <div class="auth-intro">
+        <span class="eyebrow">WELCOME TO YOUCENT</span>
+        <h1>Good things start with a promise<span class="accent-dot">.</span></h1>
+        <p>Connect, exchange, and build something better together.</p>
+        <div class="auth-art" aria-hidden="true"><span>you</span><span>+</span><span>community</span></div>
     </div>
-    <br>
-    <div class="form-group col-md-6">
-        <label for="password">Password:</label>
-        <input type="password" id="password" class="form-control" @bind="password" />
+    <div class="auth-card">
+        <span class="eyebrow">YOUR ACCOUNT</span>
+        <h2>Welcome back</h2>
+        <p class="muted-copy">Sign in to continue to your space.</p>
+        @if (IsNewSignUp())
+        {
+            <div class="alert alert-success" role="alert">Thank you for signing up! You can now sign in.</div>
+        }
+        <div class="auth-field">
+            <label for="username">Username</label>
+            <input type="text" id="username" class="form-control" autocomplete="username" @bind="username" />
+        </div>
+        <div class="auth-field">
+            <label for="password">Password</label>
+            <input type="password" id="password" class="form-control" autocomplete="current-password" @bind="password" />
+        </div>
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-danger" role="alert">@errorMessage</div>
+        }
+        <button type="button" class="btn btn-primary auth-submit" @onclick="TrySignInAsync">Sign in <span aria-hidden="true">↗</span></button>
+        <div class="auth-links"><a href="/restoreaccess">Forgot password?</a><span>New here? <a href="/signup">Sign up</a></span></div>
     </div>
-    <br>
-    <button class="btn btn-primary" @onclick="TrySignInAsync">Sign in</button>
-
-@if (!string.IsNullOrEmpty(errorMessage))
-{
-    <br><br>
-    <div class="alert alert-danger" role="alert">
-        @errorMessage
-    </div>
-}
-<br><br>
-    <div class="text-center mt-4">
-        <p>
-            Don't have an account?
-            <a style="font-weight: 800;" href="/signup" class="btn btn-link">Sign up</a>
-        </p>
-    </div>
-    <div class="text-center mt-4">
-        <p>
-            Forgot password?
-            <a style="font-weight: 800;" href="/restoreaccess" class="btn btn-link">Restore Access</a>
-        </p>
-    </div>
-</div>
+</section>
 
 @code {
     [Parameter]
@@ -92,6 +82,7 @@
                         appState.Username = usernameStored;
                         appState.Token = tokenStored;
                         appState.UserId = Convert.ToInt64(userIdStored);
+                        await LoadThemeAsync();
                     }
                     else
                     {
@@ -108,6 +99,21 @@
         appState.IsSignedInChecking = true;
         appState.IsSignedInChecked = true;
         navigationManager.NavigateTo(appState.ReturnRoute ?? "/");
+    }
+
+    private async Task LoadThemeAsync()
+    {
+        var result = await ThemeClient.SendAsync(api, appState);
+        if (result.Success)
+        {
+            appState.SavedDarkTheme = result.IsDarkTheme;
+            appState.ThemeError = null;
+            appState.SetTheme(result.IsDarkTheme);
+        }
+        else
+        {
+            appState.ThemeError = result.Error ?? "Could not load your saved theme preference.";
+        }
     }
 
     private bool IsNewSignUp()
@@ -160,6 +166,7 @@
                             appState.Username = usernameStored;
                             appState.Token = tokenStored;
                             appState.UserId = Convert.ToInt64(userIdStored);
+                            await LoadThemeAsync();
                             CompleteSignIn();
                         }
                         else

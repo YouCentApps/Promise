@@ -276,6 +276,15 @@ app.MapPut("/updatecurrencypreference", async (HttpContext context) =>
 .WithDescription("Changes the user's preferred currency for display.");
 //.AddOpenApiOperationTransformer(CreateRequestBodyDescriptionTransformer("User credentials and new currency ID"));
 
+app.MapPost("/themepreference", async (HttpContext context) =>
+{
+    return await ThemePreference.Run(context, jwtSecret, false).ConfigureAwait(false);
+}).RequireRateLimiting(ApiRateLimits.Theme);
+app.MapPut("/themepreference", async (HttpContext context) =>
+{
+    return await ThemePreference.Run(context, jwtSecret, true).ConfigureAwait(false);
+}).RequireRateLimiting(ApiRateLimits.Theme);
+
 // ===== MERCHANT ENDPOINTS =====
 
 // Merchant Registration

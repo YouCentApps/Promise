@@ -1,57 +1,38 @@
-<div class="top-row ps-3 navbar navbar-dark">
-    <div class="container-fluid">
-        <a class="navbar-brand" href=""><img src="_content/Promise.Comp/images/youcent-logo-white.png" width="28"
-                alt="YouCent logo" class="navbar-brand" />Youcent Promise</a>
-    </div>
+<div class="brand-bar">
+    <a class="brand-lockup" href="" @onclick="CloseMenu">
+        <span class="brand-mark"><img src="_content/Promise.Comp/images/youcent-logo-brand.png" alt="" /></span>
+        <span class="brand-wordmark"><strong>YouCent</strong><small>Promise</small></span>
+    </a>
+    <button type="button" class="menu-toggle" aria-label="@(menuOpen ? "Close navigation" : "Open navigation")"
+            aria-expanded="@menuOpen.ToString().ToLowerInvariant()" aria-controls="primary-navigation" @onclick="ToggleMenu">
+        <span></span><span></span><span></span>
+    </button>
 </div>
-
-<input type="checkbox" title="Navigation menu" class="navbar-toggler" />
-
-<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
-    <nav class="flex-column">
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Home
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="sendpromises">
-                <span class="bi bi-currency-dollar-nav-menu" aria-hidden="true"></span> Send Promises!
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="marketplace">
-                <span class="bi bi-shop-nav-menu" aria-hidden="true"></span> Marketplace
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="transactionshistory">
-                <span class="bi bi-book-fill-nav-menu" aria-hidden="true"></span> Transactions History
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="profile">
-                <span class="bi bi-person-fill-nav-menu" aria-hidden="true"></span> Profile
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            @if (IsSignedIn)
-            {
-                <NavLink class="nav-link" href="signout">
-                    <span class="bi bi-door-closed-fill-nav-menu" aria-hidden="true"></span> Sign Out
-                </NavLink>
-            }
-            else
-            {
-                <NavLink class="nav-link" href="signin">
-                    <span class="bi bi-door-open-fill-nav-menu" aria-hidden="true"></span> Sign In
-                </NavLink>
-            }
-        </div>
+<div id="primary-navigation" class="app-navigation @(menuOpen ? "is-open" : "")">
+    <div class="navigation-label">YOUR SPACE</div>
+    <nav aria-label="Main navigation" @onclick="CloseMenu">
+        <NavLink class="app-nav-link" href="" Match="NavLinkMatch.All"><span class="nav-symbol" aria-hidden="true">⌂</span> Home</NavLink>
+        <NavLink class="app-nav-link" href="sendpromises"><span class="nav-symbol" aria-hidden="true">↗</span> Send Promises</NavLink>
+        <NavLink class="app-nav-link" href="marketplace"><span class="nav-symbol" aria-hidden="true">◇</span> Marketplace</NavLink>
+        <NavLink class="app-nav-link" href="transactionshistory"><span class="nav-symbol" aria-hidden="true">≡</span> Transaction History</NavLink>
+        <NavLink class="app-nav-link" href="profile"><span class="nav-symbol" aria-hidden="true">○</span> Profile</NavLink>
+        @if (IsSignedIn)
+        {
+            <NavLink class="app-nav-link" href="signout"><span class="nav-symbol" aria-hidden="true">↪</span> Sign Out</NavLink>
+        }
+        else
+        {
+            <NavLink class="app-nav-link" href="signin"><span class="nav-symbol" aria-hidden="true">↪</span> Sign In</NavLink>
+        }
     </nav>
+    <div class="sidebar-note"><span>GOOD THINGS GROW</span><strong>Together is a<br />better way.</strong></div>
 </div>
 
 @code {
     [Parameter]
     public bool IsSignedIn { get; set; }
+
+    private bool menuOpen;
+    private void ToggleMenu() => menuOpen = !menuOpen;
+    private void CloseMenu() => menuOpen = false;
 }
